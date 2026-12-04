@@ -8,7 +8,7 @@ ChessBot is a **Chrome Manifest V3 extension** that adds a floating analysis pan
 **Chess.com and Lichess**. The panel analyses the current board with selectable **local Stockfish and Lozza engines**
 and can optionally play moves and start follow-up games automatically.
 
-- Version: `2.10.0` (see `package.json` and `public/manifest.json`).
+- Version: `2.11.0` (see `package.json` and `public/manifest.json`).
 - Engines are **100% local**. Lozza 2 is the default; the advanced settings menu lists
   Lozza 2, Lozza 5, Stockfish 10 and Stockfish 19 Lite by increasing reference Elo.
   There is no remote engine, no API key, and no network calls for analysis.

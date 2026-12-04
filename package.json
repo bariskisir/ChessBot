@@ -1,6 +1,6 @@
 {
   "name": "chessbot",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "private": true,
   "description": "Chess.com and Lichess analysis overlay with React, TypeScript, SCSS and local Stockfish and Lozza engines.",
   "type": "module",
@@ -15,19 +15,19 @@
   },
   "dependencies": {
     "chess.js": "1.4.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "stockfish": "19.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "stockfish": "19.0.1",
     "stockfish-10": "npm:stockfish@10.0.2"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "@types/chrome": "0.3.4",
-    "@types/node": "^26.6.3",
-    "@types/react": "^19.3.0",
+    "@playwright/test": "^1.65.2",
+    "@types/chrome": "0.3.9",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "0.28.2",
-    "sass": "^1.105.0",
+    "sass": "^1.108.2",
     "tsx": "^4.23.15",
     "typescript": "6.0.3"
   }
