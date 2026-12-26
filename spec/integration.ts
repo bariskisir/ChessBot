@@ -293,9 +293,19 @@ try {
     await expect(board).toHaveAttribute("data-trusted", "true");
     if (url === lichess)
       expect(Number(await board.getAttribute("data-moves"))).toBeGreaterThan(5);
+    const attached = () =>
+      worker.evaluate(
+        async (prefix) =>
+          (await chrome.debugger.getTargets()).some(
+            (target) => target.attached && target.url.startsWith(prefix),
+          ),
+        url,
+      );
+    expect(await attached()).toBe(true);
     await stop(tab);
     await tab.waitForTimeout(1900);
     await expect(board).toHaveAttribute("data-drops", "1");
+    expect(await attached()).toBe(true);
     await tab.close();
     console.log("Passed input and cancellation", url);
   }

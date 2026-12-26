@@ -46,6 +46,7 @@ export class Session {
   private work?: AbortController;
   private frame = 0;
   private timer: ReturnType<typeof setInterval>;
+  private beat: ReturnType<typeof setInterval>;
   private observer: MutationObserver;
   private positions = new Reader();
   private clocks = new Watches();
@@ -84,6 +85,7 @@ export class Session {
       characterData: true,
     });
     this.timer = setInterval(this.schedule, 300);
+    this.beat = setInterval(this.heartbeat, 20000);
     void Promise.all([loadSettings(), prepareState()]).then(
       ([preferences]) => {
         this.set({ ready: true, preferences, average: preferences.averageMove });
@@ -110,6 +112,10 @@ export class Session {
       });
   };
   private error = (e: unknown) => this.set({ notice: message(e), problem: true, thinking: false });
+  private heartbeat = () => {
+    if (this.disposed || !this.view.running || !this.view.preferences.autoPlay) return;
+    void chrome.runtime.sendMessage({ target: "background", action: "keep" }).catch(() => {});
+  };
   private reset() {
     this.work?.abort();
     if (this.view.thinking) this.set({ thinking: false });
@@ -122,6 +128,7 @@ export class Session {
     this.handled = new WeakSet();
     this.arenaResult = "";
     this.set({ running: true, notice: "Starting…", problem: false });
+    this.heartbeat();
     this.schedule();
   }
   toggle() {
@@ -144,6 +151,7 @@ export class Session {
     this.handled = new WeakSet();
     this.arenaResult = "";
     this.set({ notice: this.view.running ? "Updating…" : "Ready", problem: false });
+    this.heartbeat();
     this.schedule();
   }
   private settings = () => effective(this.view.preferences, this.best);
@@ -318,6 +326,7 @@ export class Session {
     this.disposed = true;
     this.observer.disconnect();
     clearInterval(this.timer);
+    clearInterval(this.beat);
     cancelAnimationFrame(this.frame);
     this.reset();
   }

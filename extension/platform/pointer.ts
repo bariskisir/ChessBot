@@ -1,23 +1,68 @@
 import { pause, type Drag, type PointerPoint } from "./messages";
 
 type Task = { abort: AbortController; token: string; finished: Promise<void> };
-const tabs = new Map<number, Task>();
+type TabSession = { attached: boolean; attaching: Promise<void> | undefined; task: Task | undefined };
+const sessions = new Map<number, TabSession>();
 
-async function play(tabId: number, drag: Drag, signal: AbortSignal) {
-  const api = chrome.debugger;
-  const session = { tabId };
+function validHost(url: string | undefined) {
+  return /^https:\/\/(www\.)?(chess\.com|lichess\.org)\//.test(url ?? "");
+}
+
+function link(tabId: number) {
+  let session = sessions.get(tabId);
+  if (!session) {
+    session = { attached: false, attaching: undefined, task: undefined };
+    sessions.set(tabId, session);
+  }
+  return session;
+}
+
+async function ensureAttached(tabId: number, session: TabSession) {
+  if (session.attached) return;
+  if (session.attaching) return session.attaching;
+  const attempt = (async () => {
+    try {
+      await chrome.debugger.attach({ tabId }, "1.3");
+      session.attached = true;
+    } catch (error) {
+      try {
+        await chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: "void 0" });
+        session.attached = true;
+      } catch {
+        throw error;
+      }
+    }
+  })().finally(() => {
+    session.attaching = undefined;
+  });
+  session.attaching = attempt;
+  return attempt;
+}
+
+chrome.debugger.onDetach.addListener((source) => {
+  if (source.tabId === undefined) return;
+  const session = sessions.get(source.tabId);
+  if (session) session.attached = false;
+});
+
+export async function warmPointer(tabId: number | undefined, url: string | undefined) {
+  if (tabId === undefined || !validHost(url)) return;
+  await ensureAttached(tabId, link(tabId));
+}
+
+async function play(tabId: number, session: TabSession, drag: Drag, signal: AbortSignal) {
+  const target = { tabId };
   const kind = drag.kind === "click" ? "click" : "drag";
   const points = drag.points;
   const press =
     kind === "click" ? points.length - 1 : Math.max(0, Math.min(points.length - 1, drag.press ?? 0));
   const hold = Math.max(0, Math.min(500, drag.hold ?? 0));
   signal.throwIfAborted();
-  await api.attach(session, "1.3");
-  let attached = true;
+  await ensureAttached(tabId, session);
   let pressed = false;
   let last = points[0]!;
   const dispatch = (type: string, buttons: number, button: string, clickCount: number) =>
-    api.sendCommand(session, "Input.dispatchMouseEvent", {
+    chrome.debugger.sendCommand(target, "Input.dispatchMouseEvent", {
       type,
       x: last.x,
       y: last.y,
@@ -55,19 +100,14 @@ async function play(tabId: number, drag: Drag, signal: AbortSignal) {
     }
   } finally {
     if (pressed) await dispatch("mouseReleased", 0, "left", 1).catch(() => {});
-    if (attached) await api.detach(session).catch(() => {});
   }
 }
 
 export async function handlePointer(data: Drag, sender: chrome.runtime.MessageSender) {
   const id = sender.tab?.id;
-  if (
-    !id ||
-    !/^https:\/\/(www\.)?(chess\.com|lichess\.org)\//.test(sender.url ?? "") ||
-    sender.frameId !== 0
-  )
-    throw Error("Invalid board");
-  const previous = tabs.get(id);
+  if (!id || !validHost(sender.url) || sender.frameId !== 0) throw Error("Invalid board");
+  const session = link(id);
+  const previous = session.task;
   if (
     !Array.isArray(data.points) ||
     data.points.length > 160 ||
@@ -99,13 +139,13 @@ export async function handlePointer(data: Drag, sender: chrome.runtime.MessageSe
   const abort = new AbortController();
   const finished = (previous?.finished ?? Promise.resolve())
     .catch(() => {})
-    .then(() => play(id, data, abort.signal));
+    .then(() => play(id, session, data, abort.signal));
   const task = { abort, token: data.token, finished };
-  tabs.set(id, task);
+  session.task = task;
   try {
     await finished;
     return { ok: true };
   } finally {
-    if (tabs.get(id) === task) tabs.delete(id);
+    if (session.task === task) session.task = undefined;
   }
 }

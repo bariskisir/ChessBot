@@ -23,7 +23,7 @@ type Context = {
 
 async function confirm(ctx: Context, move: Move) {
   const { snapshot, signal, current } = ctx;
-  const deadline = Date.now() + 3000;
+  const deadline = Date.now() + 4500;
   let cutoff = deadline,
     failed = false,
     reason = "",
@@ -33,7 +33,7 @@ async function confirm(ctx: Context, move: Move) {
   const quick = ctx.prefs().humanize && (ctx.clock()?.left ?? 10000) < 3000;
   void gesture(snapshot, move, ctx.prefs().humanize, scope, quick).then(
     () => {
-      cutoff = Math.min(deadline, Date.now() + 700);
+      cutoff = Math.min(deadline, Date.now() + 1500);
     },
     (e) => {
       reason = message(e);

@@ -11,7 +11,8 @@ export type Drag = {
   hold?: number;
 };
 export type TabRequest = { target: "background"; action: "tab" };
-export type Request = Drag | EngineRequest | TabRequest;
+export type KeepRequest = { target: "background"; action: "keep" };
+export type Request = Drag | EngineRequest | TabRequest | KeepRequest;
 
 export function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {

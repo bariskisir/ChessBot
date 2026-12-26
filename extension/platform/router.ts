@@ -1,4 +1,4 @@
-import { handlePointer } from "./pointer";
+import { handlePointer, warmPointer } from "./pointer";
 import { message, type Request } from "./messages";
 let pending: Promise<void> | undefined;
 async function open() {
@@ -13,6 +13,10 @@ async function open() {
 async function forward(data: Request, from: chrome.runtime.MessageSender) {
   if (data.target === "pointer") return handlePointer(data, from);
   if (data.action === "tab") return { tabId: from.tab?.id ?? null };
+  if (data.action === "keep") {
+    await warmPointer(from.tab?.id, from.url);
+    return { ok: true };
+  }
   pending ??= open().finally(() => {
     pending = undefined;
   });
