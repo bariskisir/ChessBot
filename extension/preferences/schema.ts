@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   panelPos: { top: "10px", right: "10px" },
 };
 
-export const delayChoices = [0, 2500, 5000, 10000, 30000, 60000, 120000] as const;
+export const delayChoices = [0, 1000, 2500, 5000, 10000, 30000, 60000, 120000] as const;
 
 export const limits = {
   depth: [1, 30, 1],

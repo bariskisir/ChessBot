@@ -190,15 +190,28 @@ try {
   await expect(ui(page, "Random Delay")).toBeDisabled();
   await ui(page, "Dynamic Delay").uncheck();
   await expect(ui(page, "Random Delay")).toBeEnabled();
-  await expect(ui(page, "Random Delay")).toHaveValue("1");
+  await expect(ui(page, "Random Delay")).toHaveValue("2");
   await ui(page, "Random Delay").press("End");
-  await expect(ui(page, "Random Delay")).toHaveValue("6");
+  await expect(ui(page, "Random Delay")).toHaveValue("7");
   await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("2 min");
+  expect(
+    await page.locator("#options").evaluate(
+      (node) =>
+        node.scrollWidth <= node.clientWidth &&
+        Array.from(node.querySelectorAll(".pair, label")).every(
+          (el) => el.scrollWidth <= el.clientWidth,
+        ),
+    ),
+  ).toBe(true);
   await ui(page, "Random Delay").press("Home");
   await expect(ui(page, "Random Delay")).toHaveValue("0");
   await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("0s");
   await ui(page, "Random Delay").press("ArrowRight");
   await expect(ui(page, "Random Delay")).toHaveValue("1");
+  await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("1s");
+  await ui(page, "Random Delay").press("ArrowRight");
+  await expect(ui(page, "Random Delay")).toHaveValue("2");
+  await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("2.5s");
   await ui(page, "Dynamic Delay").check();
   await ui(page, "Auto Play").uncheck();
   await page.keyboard.press("Escape");
