@@ -28,7 +28,7 @@ The active mode (Best Move or Average Move) stays visible beside the two previou
 | Mistakes | 25% chance when eligible, Keep Eval 2.0 |
 
 - **Average Move** prioritizes the shortest winning mate. Otherwise it checks moves near the average of the non-losing candidates. Below five seconds it switches to best move for that match, preserving the saved preference. Variations is available only when averaging is active.
-- **Dynamic Delay** accounts for elapsed analysis time, remaining time and increment. Untimed games add no dynamic wait, and each player's first move skips extra waiting. Turning it off enables Random Delay with options from off through 2.5 seconds up to 2 minutes. The delay starts around half a second and grows with the move count up to the chosen maximum.
+- **Dynamic Delay** accounts for elapsed analysis time, remaining time and increment. Untimed games add no dynamic wait, and each player's first move skips extra waiting. Turning it off enables Random Delay with options from off through 2.5 seconds up to 2 minutes. The delay starts around half a second and grows with the move count up to the chosen maximum, including the animated move time.
 - **Humanize** adds natural paced timing, curved drag paths and varied delay choices. Both sites always receive trusted pointer input; Humanize makes the movement and rhythm look human-like. It does not hide the panel.
 - **Mistake** can pick a weaker verified alternative while retaining at least the configured advantage. Set it to zero to disable mistakes and the Keep Eval control.
 - **Auto New Match** takes priority over a rematch. Arena continuation can request tournament metadata from Chess.com and use the site's own controls.

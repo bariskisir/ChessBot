@@ -190,19 +190,15 @@ try {
   await expect(ui(page, "Random Delay")).toBeDisabled();
   await ui(page, "Dynamic Delay").uncheck();
   await expect(ui(page, "Random Delay")).toBeEnabled();
-  await expect(ui(page, "Random Delay")).toHaveValue("2500");
-  expect(await ui(page, "Random Delay").locator("option").allTextContents()).toEqual([
-    "0s",
-    "2.5s",
-    "5s",
-    "10s",
-    "30s",
-    "60s",
-    "2 min",
-  ]);
-  await ui(page, "Random Delay").selectOption("120000");
-  await expect(ui(page, "Random Delay")).toHaveValue("120000");
-  await ui(page, "Random Delay").selectOption("2500");
+  await expect(ui(page, "Random Delay")).toHaveValue("1");
+  await ui(page, "Random Delay").press("End");
+  await expect(ui(page, "Random Delay")).toHaveValue("6");
+  await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("2 min");
+  await ui(page, "Random Delay").press("Home");
+  await expect(ui(page, "Random Delay")).toHaveValue("0");
+  await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("0s");
+  await ui(page, "Random Delay").press("ArrowRight");
+  await expect(ui(page, "Random Delay")).toHaveValue("1");
   await ui(page, "Dynamic Delay").check();
   await ui(page, "Auto Play").uncheck();
   await page.keyboard.press("Escape");

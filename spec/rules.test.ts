@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Chess } from "chess.js";
+import { Chess, type Move } from "chess.js";
 import { normalizeSettings, DEFAULT_SETTINGS } from "../extension/preferences/schema";
 import { parseInfo, type Variation } from "../extension/search/protocol";
 import { rank, mate, power } from "../extension/play/selection";
@@ -10,6 +10,8 @@ import { grid } from "../extension/sites/surface";
 import { longest } from "../extension/sites/arena";
 import { pause } from "../extension/platform/messages";
 import { humanFactor, randomTarget } from "../extension/play/humanize";
+import { prepareGesture } from "../extension/sites/gesture";
+import type { Surface } from "../extension/sites/surface";
 
 test("A missing preference set enables Humanize and preserves the playing defaults", () => {
   const p = normalizeSettings({});
@@ -178,6 +180,17 @@ test("Humanized pacing stays bounded while varying delay and pace", () => {
     assert.ok(early >= 400 && early <= 500);
   }
   assert.ok(randomTarget(120000, true, random, 1) > 1000);
+});
+test("Prepared moves report their board animation duration", () => {
+  const area = {
+    board: { getBoundingClientRect: () => ({ x: 0, y: 0, width: 640, height: 640 }) },
+    flipped: false,
+  } as unknown as Surface;
+  const move = { from: "e2", to: "e4" } as Move;
+  const animated = prepareGesture(area, move, true, false);
+  const instant = prepareGesture(area, move, false, false);
+  assert.ok(Number.isFinite(animated.duration) && animated.duration > 0);
+  assert.equal(instant.duration, 0);
 });
 test("Stop interrupts pending delay immediately", async () => {
   const controller = new AbortController();

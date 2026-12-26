@@ -150,14 +150,6 @@
       grid-row: 2;
       grid-column: 1 / -1;
     }
-    .slider select {
-      grid-row: 2;
-      grid-column: 1 / -1;
-      height: 18px;
-      min-width: 0;
-      padding: 0 4px;
-      font-size: 10.5px;
-    }
   }
   @container (width < 220px) {
     .pair {

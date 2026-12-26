@@ -142,6 +142,31 @@ async function request(payload: Drag, signal: AbortSignal) {
   }
 }
 
+export type GesturePlan = {
+  duration: number;
+  play: (signal: AbortSignal) => Promise<void>;
+};
+
+export function prepareGesture(
+  area: Surface,
+  move: Move,
+  animated: boolean,
+  quick = false,
+): GesturePlan {
+  const from = squarePoint(area, move.from);
+  const to = squarePoint(area, move.to);
+  const payload = buildPath(from, animated, quick, "drag", to);
+  const duration =
+    (payload.hold ?? 0) + payload.points.reduce((total, point) => total + (point.wait ?? 0), 0);
+  return {
+    duration,
+    play: async (signal) => {
+      await request(payload, signal);
+      cursor = to;
+    },
+  };
+}
+
 export async function gesture(
   area: Surface,
   move: Move,
@@ -149,10 +174,7 @@ export async function gesture(
   signal: AbortSignal,
   quick = false,
 ) {
-  const from = squarePoint(area, move.from);
-  const to = squarePoint(area, move.to);
-  await request(buildPath(from, animated, quick, "drag", to), signal);
-  cursor = to;
+  await prepareGesture(area, move, animated, quick).play(signal);
 }
 
 export function promotion(area: Surface, kind = "q") {

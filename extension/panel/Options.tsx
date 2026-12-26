@@ -53,21 +53,25 @@ export function Options({ value, change, lowTime }: Controls) {
       </label>
     );
   };
+  const delayIndex = Math.max(0, (delayChoices as readonly number[]).indexOf(value.autoPlayDelay));
   const delay = (
     <label className="slider" title={reason("autoPlayDelay") ?? "Random Delay"}>
       <span>Random Delay</span>
-      <select
+      <input
         aria-label="Random Delay"
+        type="range"
         disabled={!allowed.autoPlayDelay}
-        value={value.autoPlayDelay}
-        onChange={(e) => change({ autoPlayDelay: Number(e.currentTarget.value) })}
-      >
-        {delayChoices.map((ms) => (
-          <option key={ms} value={ms}>
-            {delayLabel(ms)}
-          </option>
-        ))}
-      </select>
+        min={0}
+        max={delayChoices.length - 1}
+        step={1}
+        value={delayIndex}
+        onChange={(e) =>
+          change({
+            autoPlayDelay: delayChoices[e.currentTarget.valueAsNumber] ?? value.autoPlayDelay,
+          })
+        }
+      />
+      <b aria-hidden="true">{delayLabel(value.autoPlayDelay)}</b>
     </label>
   );
   return (
