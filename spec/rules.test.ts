@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Chess, type Move } from "chess.js";
 import { normalizeSettings, DEFAULT_SETTINGS } from "../extension/preferences/schema";
 import { parseInfo, type Variation } from "../extension/search/protocol";
-import { rank, mate, power } from "../extension/play/selection";
+import { rank, mate, power, select } from "../extension/play/selection";
 import { firstTurn, milliseconds, control, forecast } from "../extension/play/budget";
 import { rows, legalHistory, placement, start, advance } from "../extension/sites/notation";
 import { grid } from "../extension/sites/surface";
@@ -191,6 +191,50 @@ test("Prepared moves report their board animation duration", () => {
   const instant = prepareGesture(area, move, false, false);
   assert.ok(Number.isFinite(animated.duration) && animated.duration > 0);
   assert.equal(instant.duration, 0);
+});
+test("Selection returns the engine move before a tight deadline expires", async () => {
+  const start = new Chess().fen();
+  const until = Date.now() + 600;
+  const deadlines: number[] = [];
+  const runtime = {
+    sendMessage: async (request: {
+      target?: string;
+      action?: string;
+      deadline?: number;
+      settings?: { engine?: string };
+    }) => {
+      if (request.target === "background" && request.action === "analyze") {
+        if (request.deadline !== undefined) deadlines.push(request.deadline);
+        const wait = Math.max(0, (request.deadline ?? Date.now()) - Date.now()) + 10;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        return {
+          result: {
+            fen: start,
+            bestMove: "e2e4",
+            variations: [
+              { depth: 7, score: 0.2, mate: null, moves: ["e2e4", "e7e5"], nodes: 100 },
+            ],
+          },
+        };
+      }
+      return { stopped: true };
+    },
+  };
+  Object.assign(globalThis, { chrome: { runtime } });
+  try {
+    const choice = await select(
+      start,
+      { ...DEFAULT_SETTINGS, averageMove: false, mistakeProbability: 0 },
+      new AbortController().signal,
+      until,
+      () => {},
+    );
+    assert.equal(choice.move.san, "e4");
+    assert.equal(deadlines.length, 1);
+    assert.ok((deadlines[0] ?? Infinity) <= until - 100);
+  } finally {
+    delete (globalThis as { chrome?: unknown }).chrome;
+  }
 });
 test("Stop interrupts pending delay immediately", async () => {
   const controller = new AbortController();

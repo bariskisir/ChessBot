@@ -34,8 +34,9 @@ export async function select(
   let selected = rescue;
   const local = new AbortController();
   const signal = AbortSignal.any([parent, local.signal]);
+  const searchEnd = until === undefined ? undefined : Math.max(Date.now(), until - 150);
   const verify = { ...p, depth: Math.max(15, p.depth), lines: 1, engine: evaluator };
-  const inspect = async (position: string, end = until) =>
+  const inspect = async (position: string, end = searchEnd) =>
     (await query(position, verify, signal, end)).variations[0];
   const check = async (move: Move) => {
     const next = new Chess(move.after);
@@ -46,18 +47,21 @@ export async function select(
     return power(line, sign);
   };
   const calculate = async (): Promise<Choice> => {
-    const early = until !== undefined || p.engine !== evaluator || p.depth < 15;
+    const early =
+      until === undefined
+        ? p.engine !== evaluator || p.depth < 15
+        : (searchEnd ?? 0) - Date.now() >= 1000;
     let score: Variation | undefined;
     if (early) {
       const end =
-        until === undefined
+        searchEnd === undefined
           ? undefined
-          : Date.now() + Math.min(1000, Math.max(1, Math.floor((until - Date.now()) / 4)));
+          : Date.now() + Math.min(1000, Math.max(1, Math.floor((searchEnd - Date.now()) / 4)));
       score = await inspect(fen, end);
       if (score) publish(score);
     }
     if (p.averageMove && instant) return { move: instant, risk: false };
-    const result = await query(fen, { ...p, lines: p.averageMove ? p.lines : 1 }, signal, until);
+    const result = await query(fen, { ...p, lines: p.averageMove ? p.lines : 1 }, signal, searchEnd);
     const main = result.variations[0];
     if (until === undefined && legal.length > 1 && (!main || (main.depth < p.depth && main.mate === null)))
       throw Error("Depth not reached");
@@ -80,7 +84,7 @@ export async function select(
       }
     }
     if (score && power(score, sign) >= p.mistakeKeep && Math.random() * 100 < p.mistakeProbability) {
-      const alternatives = await query(fen, { ...p, depth: 3, lines: 10 }, signal, until);
+      const alternatives = await query(fen, { ...p, depth: 3, lines: 10 }, signal, searchEnd);
       let weakest = power(score, sign),
         candidate: Move | undefined;
       for (const pv of alternatives.variations) {

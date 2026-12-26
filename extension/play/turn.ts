@@ -96,9 +96,8 @@ export async function takeTurn(ctx: Context) {
     }
     const plan = forecast(fen, { ...info, left: info.left + (info.running ? elapsed : 0) });
     const safe = Date.now() + Math.max(0, info.left - 600 - spent);
-    const remaining = plan.search - reserve;
     const limit = preferences.dynamicDelay
-      ? Math.min(safe, since + (remaining > 0 ? remaining : plan.search))
+      ? Math.min(safe, since + plan.search)
       : info.running
         ? safe
         : undefined;
