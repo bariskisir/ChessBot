@@ -1,0 +1,134 @@
+import { Chess, type Move } from "chess.js";
+import { message, pause } from "../platform/messages";
+import type { Settings } from "../preferences/schema";
+import type { Snapshot } from "../sites/reader";
+import { mark } from "../sites/surface";
+import { promotion, gesture, choosePiece } from "../sites/gesture";
+import { forecast, firstTurn, type Clock } from "./budget";
+import { select } from "./selection";
+import type { View } from "./Session";
+
+type Context = {
+  snapshot: Snapshot;
+  signal: AbortSignal;
+  current: () => Snapshot | null;
+  prefs: () => Settings;
+  render: (data: Partial<View>) => void;
+  suggest: (san: string, notice: string) => void;
+  clock: () => Clock | null;
+  lock: (busy: boolean) => void;
+  since: number;
+};
+
+async function confirm(ctx: Context, move: Move) {
+  const { snapshot, signal, current } = ctx;
+  const deadline = Date.now() + 3000;
+  let cutoff = deadline,
+    failed = false,
+    reason = "",
+    nextClick = 0;
+  const guard = new AbortController();
+  const scope = AbortSignal.any([guard.signal, signal]);
+  void gesture(snapshot, move, ctx.prefs().humanize, scope).then(
+    () => {
+      cutoff = Math.min(deadline, Date.now() + 700);
+    },
+    (e) => {
+      reason = message(e);
+      failed = true;
+    },
+  );
+  try {
+    while (Date.now() < cutoff) {
+      signal.throwIfAborted();
+      if (!snapshot.board.isConnected) return true;
+      if (move.promotion) {
+        const button = promotion(snapshot, move.promotion);
+        if (button) {
+          cutoff = deadline;
+          if (nextClick <= Date.now()) {
+            await choosePiece(snapshot, button, scope);
+            nextClick = Date.now() + 400;
+          }
+          await pause(40, signal);
+          continue;
+        }
+      }
+      const fresh = current();
+      if (fresh && fresh.key !== snapshot.key) return true;
+      if (failed) break;
+      await pause(25, signal);
+    }
+    if (reason) ctx.render({ notice: reason, problem: true });
+    return false;
+  } finally {
+    guard.abort();
+  }
+}
+
+export async function takeTurn(ctx: Context) {
+  const { signal, render, snapshot, current, prefs, clock, since } = ctx;
+  const { fen, player, live } = snapshot;
+  const game = new Chess(fen);
+  if (game.isGameOver()) {
+    render({ notice: game.isCheckmate() ? "Checkmate" : "Draw" });
+    return;
+  }
+  if (game.turn() !== player) {
+    render({ notice: "Opponent's turn" });
+    return;
+  }
+  const play = prefs().autoPlay && live;
+  const manual = Math.floor(Math.random() * (prefs().autoPlayDelay + 1));
+  const target = () => {
+    const info = clock(),
+      elapsed = Date.now() - since;
+    if (!info) return { limit: undefined, delay: prefs().dynamicDelay ? 0 : manual - elapsed };
+    const plan = forecast(fen, { ...info, left: info.left + (info.running ? elapsed : 0) });
+    const safe = Date.now() + Math.max(0, info.left - 600);
+    const limit = prefs().dynamicDelay
+      ? Math.min(safe, since + plan.search)
+      : info.running
+        ? safe
+        : undefined;
+    const delay = prefs().dynamicDelay ? plan.delay : info.left < 2000 ? 0 : manual;
+    return { limit, delay: Math.min(delay - elapsed, info.left - 600) };
+  };
+  const limit = play ? target().limit : undefined;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) {
+      render({ notice: `Retry ${attempt}/3` });
+      await pause(1000, signal);
+    }
+    if (current()?.key !== snapshot.key) return;
+    render({ notice: "Thinking…", thinking: true, problem: false });
+    const { move, risk } = await select(fen, prefs(), signal, limit, (score) => render({ score }));
+    signal.throwIfAborted();
+    if (current()?.key !== snapshot.key) return;
+    ctx.suggest(move.san, risk ? "Mistake" : prefs().averageMove ? "Average" : "Best");
+    if (!play) {
+      mark(snapshot, move.lan, risk);
+      return;
+    }
+    if (attempt === 0 && !firstTurn(fen)) {
+      let wait = target().delay;
+      while (wait > 0) {
+        render({ notice: (wait / 1000).toFixed(1) + "s" });
+        await pause(Math.min(100, wait), signal);
+        wait = target().delay;
+      }
+    }
+    if (current()?.key !== snapshot.key) return;
+    render({ notice: "Playing…" });
+    ctx.lock(true);
+    try {
+      if (await confirm(ctx, move)) {
+        render({ notice: "Played" });
+        return;
+      }
+    } finally {
+      ctx.lock(false);
+    }
+  }
+  throw Error("Move rejected");
+}

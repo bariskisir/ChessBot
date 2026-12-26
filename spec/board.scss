@@ -1,0 +1,26 @@
+body {
+  margin: 0;
+  background: #333;
+}
+wc-chess-board,
+cg-board {
+  display: block;
+  position: relative;
+  width: 480px;
+  height: 480px;
+  background: #ddd;
+}
+.piece,
+piece {
+  position: absolute;
+  width: 60px;
+  height: 60px;
+}
+@for $i from 0 through 7 {
+  @for $j from 0 through 7 {
+    .square-#{$i + 1}#{$j + 1} {
+      left: $i * 60px;
+      bottom: $j * 60px;
+    }
+  }
+}

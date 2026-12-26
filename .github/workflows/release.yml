@@ -33,7 +33,7 @@ jobs:
             exit 1
           fi
 
-      - name: Check types and comments
+      - name: Check types
         run: npm run check
 
       - name: Run unit tests

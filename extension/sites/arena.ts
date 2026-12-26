@@ -1,0 +1,198 @@
+import { pause } from "../platform/messages";
+
+type Arena = { legacyId: string; id: string; category: string; end: number };
+type Data = Record<string, unknown>;
+function object(v: unknown): Data {
+  return v && typeof v === "object" ? (v as Data) : {};
+}
+function decode(entry: unknown): Arena | null {
+  const { id, legacyId, timeClass, endsAt } = object(entry);
+  const category = String(timeClass)
+    .toLowerCase()
+    .replace(/^time_class_/, "");
+  const end = Date.parse(String(endsAt));
+  if (
+    typeof legacyId !== "string" ||
+    !/^\d{1,20}$/.test(legacyId) ||
+    typeof id !== "string" ||
+    !id ||
+    !["bullet", "blitz", "rapid", "daily"].includes(category) ||
+    !Number.isFinite(end)
+  )
+    return null;
+  return { legacyId, id, category, end };
+}
+export function longest(items: unknown, previous?: Arena | null, now = Date.now()) {
+  let chosen: Arena | undefined;
+  if (!Array.isArray(items)) return;
+  for (const item of items) {
+    const record = object(item);
+    const arena = decode(record);
+    if (!arena || arena.end <= now || arena.category !== (previous?.category ?? "blitz")) continue;
+    if (previous && (previous.legacyId === arena.legacyId || previous.id === arena.id)) continue;
+    if (
+      record.status !== "TOURNAMENT_STATUS_IN_PROGRESS" ||
+      record.type !== "TOURNAMENT_TYPE_ARENA" ||
+      record.variant !== "VARIANT_CHESS" ||
+      record.joinable !== true ||
+      !(Date.parse(String(record.startsAt)) <= now)
+    )
+      continue;
+    if (["verified", "titled", "realName", "private", "proctor", "rules"].some((k) => record[k] === true))
+      continue;
+    if (!chosen || chosen.end < arena.end) chosen = arena;
+  }
+  return chosen;
+}
+async function service(
+  method: "GetTournament" | "GetMyTournaments" | "ListTournaments",
+  data: object,
+  signal: AbortSignal,
+) {
+  const path =
+    method === "ListTournaments"
+      ? "tournaments-list/chesscom.tournament_list.v1.TournamentListService"
+      : "tournaments/chesscom.tournaments.v1.TournamentService";
+  const response = await fetch("/service/" + path + "/" + method, {
+    method: "POST",
+    body: JSON.stringify(data),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    headers: { "content-type": "application/json", "connect-protocol-version": "1" },
+  });
+  if (!response.ok) throw Error("Arena service unavailable");
+  return object(await response.json());
+}
+
+async function identify(signal: AbortSignal) {
+  const link = document.querySelector<HTMLAnchorElement>(
+    '.game-over-arena-button-component a[href*="/arena/"],.game-over-modal-component a[href*="/arena/"],.board-modal-component a[href*="/arena/"]',
+  );
+  let tournamentId = /\/play\/arena\/(\d+)/.exec(location.pathname + " " + (link?.pathname ?? ""))?.[1];
+  if (!tournamentId) {
+    const { tournaments } = await service("GetMyTournaments", {}, signal);
+    if (!Array.isArray(tournaments)) return null;
+    const active = tournaments.filter((t) => object(t).type === "TOURNAMENT_TYPE_ARENA");
+    if (active.length !== 1) return null;
+    const complete = decode(active[0]);
+    if (complete) return complete;
+    tournamentId = String(object(active[0]).legacyId);
+  }
+  if (!/^\d{1,20}$/.test(tournamentId)) return null;
+  return decode((await service("GetTournament", { tournamentId }, signal)).tournament);
+}
+
+export function visible(selector: string, label?: RegExp) {
+  return Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
+    (node) =>
+      node.checkVisibility({ checkVisibilityCSS: true }) &&
+      node.getClientRects().length > 0 &&
+      !node.matches(":disabled,[aria-disabled=true]") &&
+      (!label || label.test(node.innerText.trim() || node.getAttribute("aria-label") || "")),
+  );
+}
+const arenaKey = "chessbot.arena";
+const metaKey = "chessbot.match";
+export const clearQueue = () => sessionStorage.removeItem(arenaKey);
+export const nextArena = () =>
+  visible(
+    '[data-cy="next-arena-game-button"],.game-over-arena-button-component button:not(.game-over-arena-button-finding)',
+    /^(?!.*(finding|cancel))/i,
+  ) ?? visible("button", /^next arena game$/i);
+export const searching = () =>
+  !!visible(".arena-footer-component button", /^cancel$/i) ||
+  Array.from(document.querySelectorAll<HTMLElement>(".game-over-arena-button-finding")).some((el) =>
+    el.checkVisibility({ checkVisibilityCSS: true }),
+  );
+function record(stage: "lobby" | "queued", arena: Arena | null) {
+  sessionStorage.setItem(
+    arenaKey,
+    JSON.stringify({ path: location.pathname, stage, arena, created: Date.now() }),
+  );
+}
+export function pendingArena() {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(arenaKey) ?? "null");
+    if (data && Date.now() - data.created < 600000 && ["lobby", "queued"].includes(data.stage))
+      return data as { path: string; stage: string; arena: Arena | null };
+  } catch {}
+  return null;
+}
+export function entered(arena: Arena | null) {
+  clearQueue();
+  if (arena) sessionStorage.setItem(metaKey, JSON.stringify({ arena, path: location.pathname }));
+}
+
+export async function switchArena(
+  signal: AbortSignal,
+  notify: (text: string) => void,
+  arrived: () => boolean,
+) {
+  let previous: Arena | null = null;
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(metaKey) ?? "null");
+    if (stored?.path === location.pathname) previous = stored.arena;
+  } catch {}
+  for (let i = 1; i <= 3; i++) {
+    signal.throwIfAborted();
+    if (searching() || arrived()) return;
+    const button = nextArena();
+    if (button) {
+      record("queued", previous);
+      notify(`Arena ${i}/3`);
+      button.click();
+    }
+    const end = Date.now() + 3000;
+    while (Date.now() < end) {
+      if (searching() || arrived()) return;
+      await pause(Math.min(150, end - Date.now()), signal);
+    }
+  }
+  if (searching() || arrived()) return;
+  clearQueue();
+  previous = (await identify(signal).catch(() => previous)) ?? previous;
+  while (!searching() && !arrived()) {
+    signal.throwIfAborted();
+    notify("Finding arena");
+    const result = await service(
+      "ListTournaments",
+      { include: ["TOURNAMENT_INCLUDE_TYPE_UNSPECIFIED", "TOURNAMENT_INCLUDE_TYPE_RCN_ARENA"] },
+      signal,
+    );
+    const chosen = longest(result.tournaments, previous);
+    signal.throwIfAborted();
+    if (searching() || arrived()) return;
+    if (chosen) {
+      record("lobby", chosen);
+      location.assign("/play/arena/" + chosen.legacyId);
+      return;
+    }
+    await pause(30000, signal);
+  }
+}
+export async function join(arena: Arena, signal: AbortSignal) {
+  const timeout = Date.now() + 20000;
+  let joined = false,
+    tries = 0,
+    next = 0;
+  while (Date.now() < timeout && Date.now() < arena.end) {
+    signal.throwIfAborted();
+    if (searching()) {
+      record("queued", arena);
+      return;
+    }
+    const button = visible(".arena-footer-component button", /^join$/i);
+    const play = visible(".arena-footer-component button", /^next game$/i);
+    if (button && !joined) {
+      joined = true;
+      button.click();
+    } else if (play && Date.now() >= next && tries < 3) {
+      record("queued", arena);
+      play.click();
+      next = Date.now() + 3000;
+      tries++;
+    }
+    if (!location.pathname.startsWith("/play/arena/")) return;
+    await pause(200, signal);
+  }
+  throw Error("Arena unavailable");
+}

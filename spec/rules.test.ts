@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Chess } from "chess.js";
+import { normalizeSettings, DEFAULT_SETTINGS } from "../extension/preferences/schema";
+import { parseInfo, type Variation } from "../extension/search/protocol";
+import { rank, mate, power } from "../extension/play/selection";
+import { firstTurn, milliseconds, control, forecast } from "../extension/play/budget";
+import { rows, legalHistory, placement, start, advance } from "../extension/sites/notation";
+import { grid } from "../extension/sites/surface";
+import { longest } from "../extension/sites/arena";
+import { pause } from "../extension/platform/messages";
+
+test("A missing preference set enables Humanize and preserves the playing defaults", () => {
+  const p = normalizeSettings({});
+  assert.deepEqual(p, DEFAULT_SETTINGS);
+  assert.deepEqual(
+    [p.humanize, p.autoPlay, p.dynamicDelay, p.autoNewMatch, p.averageMove, p.autoRematch],
+    [true, true, true, true, true, false],
+  );
+  assert.deepEqual(
+    [p.engine, p.depth, p.lines, p.mistakeProbability, p.mistakeKeep, p.autoPlayDelay],
+    ["lozza-2", 7, 10, 25, 2, 2500],
+  );
+  assert.equal(normalizeSettings({ animateMoves: false }).humanize, true);
+  assert.equal(normalizeSettings({ humanize: false }).humanize, false);
+});
+test("Only local engines and finite stepped settings are accepted", () => {
+  for (const engine of ["__proto__", "constructor", "https://example.com", false, null]) {
+    assert.equal(normalizeSettings({ engine }).engine, "lozza-2");
+  }
+  const p = normalizeSettings({
+    depth: 99,
+    lines: -18,
+    autoPlayDelay: 151,
+    mistakeProbability: Infinity,
+    mistakeKeep: 1.28,
+    autoPlay: "false",
+    panelPos: { top: "url(test)", left: "-40px" },
+  });
+  assert.deepEqual(
+    [p.depth, p.lines, p.autoPlayDelay, p.mistakeProbability, p.mistakeKeep, p.autoPlay],
+    [30, 1, 200, 25, 1.5, true],
+  );
+  assert.deepEqual(p.panelPos, { top: "10px", left: "10px" });
+});
+test("Scores use White's perspective for either side, including mates", () => {
+  const game = new Chess();
+  const text = "info multipv 3 depth 12 score cp -32 nodes 801 pv e7e5 g1f3";
+  assert.equal(parseInfo(text, start)?.variation.score, -0.32);
+  game.move("e4");
+  const parsed = parseInfo(text, game.fen());
+  assert.equal(parsed?.index, 2);
+  assert.equal(parsed?.variation.score, 0.32);
+  assert.equal(parseInfo("info depth 6 score mate 3 pv a2a1q", game.fen())?.variation.mate, -3);
+});
+test("Unsearched moves and bounds never become an evaluation", () => {
+  for (const extra of ["lowerbound", "upperbound", "seldepth 0 nodes 1"]) {
+    assert.equal(parseInfo("info depth 1 score cp 0 " + extra + " pv a2a4", start), null);
+  }
+  assert.equal(parseInfo("info depth 1 score cp 0 nodes 8 pv a2a4", start)?.variation.score, 0);
+});
+function line(move: string, score: number, win: number | null = null): Variation {
+  return { depth: 15, nodes: 100, moves: [move], mate: win, score };
+}
+test("Both colors take the shortest winning continuation", () => {
+  const lines = [line("a", 0, -4), line("b", 0, 1), line("c", 0, -2), line("d", 0, 5)];
+  assert.equal(mate(lines, 1), "b");
+  assert.equal(mate(lines, -1), "c");
+  assert.equal(power(lines[2]!, -1), 100);
+});
+test("Mean quality considers only non-losing scored lines", () => {
+  const lines = [line("a", 4), line("b", 2), line("c", 0), line("d", -12)];
+  assert.equal(rank(lines, 1)[0]?.moves[0], "b");
+  assert.deepEqual(
+    rank(lines, -1).map((x) => x.moves[0]),
+    ["c", "d"],
+  );
+});
+test("Clock parsing handles fractions, hours and malformed values", () => {
+  assert.equal(milliseconds("0:01,24"), 1240);
+  assert.equal(milliseconds("1:00:03"), 3603000);
+  assert.equal(milliseconds("1:62"), null);
+  assert.equal(milliseconds("9 days"), null);
+  assert.deepEqual(control("½+1"), { initial: 30000, bonus: 1000 });
+  assert.deepEqual(control("5 | 3"), { initial: 300000, bonus: 3000 });
+});
+test("Increment and emergency clock change the turn budget", () => {
+  const clock = { initial: 60000, left: 60000, bonus: 0, running: true };
+  const base = forecast(start, clock);
+  assert.ok(base.search > 0 && base.search < 1200);
+  assert.ok(forecast(start, { ...clock, bonus: 1000 }).search > base.search);
+  const low = forecast(start, { ...clock, left: 750 });
+  assert.equal(low.delay, 0);
+  assert.ok(low.search <= 150);
+  assert.equal(forecast(start, { ...clock, left: 150 }).search, 0);
+});
+test("Opening delay is skipped once for each side", () => {
+  const chess = new Chess();
+  assert.ok(firstTurn(chess.fen()));
+  chess.move("e4");
+  assert.ok(firstTurn(chess.fen()));
+  chess.move("c5");
+  assert.ok(!firstTurn(chess.fen()));
+  assert.ok(!firstTurn("7k/8/8/8/8/8/3K4/8 w - - 0 1"));
+});
+test("Notation follows visible pieces and localized symbols", () => {
+  const game = new Chess();
+  for (const move of ["Nf3", "Nc6", "g3", "e5", "Bg2"]) game.move(move);
+  const board = placement(game.fen());
+  assert.equal(legalHistory(["Af3", "Ac6", "g3", "e5", "Fg2"], board), game.fen());
+  assert.equal(legalHistory(["Nf3", "Nc6"], board), null);
+  assert.equal(legalHistory(["Nf3", "Nf3"], board), null);
+});
+test("Known round reconstructs hidden history and retains castling rights", () => {
+  const chess = new Chess();
+  chess.move("d4");
+  chess.move("d5");
+  assert.equal(advance(start, placement(chess.fen())), chess.fen());
+  assert.equal(
+    rows(
+      new Map([
+        ["g2", "K"],
+        ["h8", "k"],
+      ]),
+    ),
+    "7k/8/8/8/8/8/6K1/8",
+  );
+});
+test("Board orientation mirrors file and rank together", () => {
+  assert.deepEqual(grid("h1", false), { col: 7, row: 7 });
+  assert.deepEqual(grid("h1", true), { col: 0, row: 0 });
+  assert.deepEqual(grid("d5", true), { col: 4, row: 4 });
+});
+test("Arena selection requires a public, active standard game in the matching class", () => {
+  const event = {
+    id: "alpha",
+    legacyId: "11",
+    timeClass: "TIME_CLASS_BLITZ",
+    startsAt: new Date(0).toISOString(),
+    endsAt: new Date(50000).toISOString(),
+    type: "TOURNAMENT_TYPE_ARENA",
+    status: "TOURNAMENT_STATUS_IN_PROGRESS",
+    variant: "VARIANT_CHESS",
+    joinable: true,
+  };
+  const longer = { ...event, id: "beta", legacyId: "12", endsAt: new Date(90000).toISOString() };
+  assert.equal(longest([event, longer], null, 100)?.id, "beta");
+  assert.equal(longest([event, longer], longest([longer], null, 100), 100)?.id, "alpha");
+  for (const override of [
+    { private: true },
+    { proctor: true },
+    { joinable: false },
+    { timeClass: "rapid" },
+    { variant: "x" },
+    { startsAt: "invalid" },
+    { legacyId: "../../x" },
+  ]) {
+    assert.equal(longest([event, { ...longer, ...override }], null, 100)?.id, "alpha");
+  }
+});
+test("Stop interrupts pending delay immediately", async () => {
+  const controller = new AbortController();
+  const request = pause(20000, controller.signal);
+  controller.abort();
+  await assert.rejects(request, { name: "AbortError" });
+  await assert.rejects(pause(50, controller.signal), { name: "AbortError" });
+});
