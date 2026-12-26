@@ -5,6 +5,7 @@ import type { Snapshot } from "../sites/reader";
 import { mark } from "../sites/surface";
 import { promotion, gesture, choosePiece } from "../sites/gesture";
 import { forecast, firstTurn, type Clock } from "./budget";
+import { humanFactor, randomTarget } from "./humanize";
 import { select } from "./selection";
 import type { View } from "./Session";
 
@@ -29,7 +30,8 @@ async function confirm(ctx: Context, move: Move) {
     nextClick = 0;
   const guard = new AbortController();
   const scope = AbortSignal.any([guard.signal, signal]);
-  void gesture(snapshot, move, ctx.prefs().humanize, scope).then(
+  const quick = ctx.prefs().humanize && (ctx.clock()?.left ?? 10000) < 3000;
+  void gesture(snapshot, move, ctx.prefs().humanize, scope, quick).then(
     () => {
       cutoff = Math.min(deadline, Date.now() + 700);
     },
@@ -47,7 +49,7 @@ async function confirm(ctx: Context, move: Move) {
         if (button) {
           cutoff = deadline;
           if (nextClick <= Date.now()) {
-            await choosePiece(snapshot, button, scope);
+            await choosePiece(button, scope, ctx.prefs().humanize, quick);
             nextClick = Date.now() + 400;
           }
           await pause(40, signal);
@@ -78,21 +80,28 @@ export async function takeTurn(ctx: Context) {
     render({ notice: "Opponent's turn" });
     return;
   }
-  const play = prefs().autoPlay && live;
-  const manual = Math.floor(Math.random() * (prefs().autoPlayDelay + 1));
+  const settings = prefs();
+  const play = settings.autoPlay && live;
+  const paced = settings.humanize ? humanFactor() : 1;
+  const manual = randomTarget(settings.autoPlayDelay, settings.humanize);
   const target = () => {
     const info = clock(),
       elapsed = Date.now() - since;
-    if (!info) return { limit: undefined, delay: prefs().dynamicDelay ? 0 : manual - elapsed };
+    const preferences = prefs();
+    const reserve = preferences.humanize ? 480 : 40;
+    if (!info) {
+      if (preferences.dynamicDelay) return { limit: undefined, delay: 0 };
+      return { limit: undefined, delay: Math.max(0, manual - elapsed - reserve) };
+    }
     const plan = forecast(fen, { ...info, left: info.left + (info.running ? elapsed : 0) });
-    const safe = Date.now() + Math.max(0, info.left - 600);
-    const limit = prefs().dynamicDelay
+    const safe = Date.now() + Math.max(0, info.left - 600 - reserve);
+    const limit = preferences.dynamicDelay
       ? Math.min(safe, since + plan.search)
       : info.running
         ? safe
         : undefined;
-    const delay = prefs().dynamicDelay ? plan.delay : info.left < 2000 ? 0 : manual;
-    return { limit, delay: Math.min(delay - elapsed, info.left - 600) };
+    const delay = preferences.dynamicDelay ? plan.delay * paced : info.left < 2000 ? 0 : manual;
+    return { limit, delay: Math.min(delay - elapsed - reserve, info.left - 600 - reserve) };
   };
   const limit = play ? target().limit : undefined;
   for (let attempt = 0; attempt < 4; attempt++) {

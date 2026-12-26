@@ -1,17 +1,28 @@
 import type { Settings } from "../preferences/schema";
 import { nextArena, visible, clearQueue } from "../sites/arena";
+import { clickElement } from "../sites/gesture";
 import { pause } from "../platform/messages";
-const resume = "chessbot.round";
+import { readState, removeState, writeState } from "../platform/state";
+
+const resume = "round";
+
 export function forget() {
   clearQueue();
-  sessionStorage.removeItem(resume);
+  void removeState(resume);
 }
+
 export function returning() {
-  const value = sessionStorage.getItem(resume);
+  const value = readState(resume);
   if (!value) return false;
-  sessionStorage.removeItem(resume);
+  void removeState(resume);
   return Date.now() - Number(value) < 60000;
 }
+
+function actionDelay(kind: string, humanized: boolean) {
+  if (kind === "puzzle") return humanized ? Math.round(350 + Math.random() * 350) : 500;
+  return humanized ? Math.round(1700 + Math.random() * 1900) : 2500;
+}
+
 export function follow(p: Settings) {
   if (!p.autoPlay) return;
   if (location.hostname.endsWith("lichess.org")) {
@@ -53,12 +64,14 @@ export async function trigger(
   p: Settings,
   signal: AbortSignal,
 ) {
-  const wait = action.kind === "puzzle" ? 500 : 2500;
+  const wait = actionDelay(action.kind, p.humanize);
   await pause(wait, signal);
   if (follow(p)?.button !== action.button) return false;
-  if (action.kind === "round") sessionStorage.setItem(resume, String(Date.now()));
-  action.button.click();
-  await pause(wait, signal);
-  sessionStorage.removeItem(resume);
+  if (action.kind === "round") await writeState(resume, String(Date.now()));
+  await clickElement(action.button, p.humanize, signal);
+  signal.throwIfAborted();
+  const after = action.kind === "puzzle" ? wait : Math.max(2500, wait);
+  await pause(after, signal);
+  if (action.kind === "round") await removeState(resume);
   return true;
 }

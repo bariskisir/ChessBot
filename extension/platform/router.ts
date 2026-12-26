@@ -12,6 +12,7 @@ async function open() {
 }
 async function forward(data: Request, from: chrome.runtime.MessageSender) {
   if (data.target === "pointer") return handlePointer(data, from);
+  if (data.action === "tab") return { tabId: from.tab?.id ?? null };
   pending ??= open().finally(() => {
     pending = undefined;
   });

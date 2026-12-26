@@ -29,7 +29,7 @@ The active mode (Best Move or Average Move) stays visible beside the two previou
 
 - **Average Move** prioritizes the shortest winning mate. Otherwise it checks moves near the average of the non-losing candidates. Below five seconds it switches to best move for that match, preserving the saved preference. Variations is available only when averaging is active.
 - **Dynamic Delay** accounts for elapsed analysis time, remaining time and increment. Untimed games add no dynamic wait. Turning it off enables Random Delay, with a default maximum of 2.5 seconds. Each player's first move skips extra waiting.
-- **Humanize** controls animated piece movement. It does not hide the extension.
+- **Humanize** adds natural paced timing, curved drag paths and varied delay choices. Both sites always receive trusted pointer input; Humanize makes the movement and rhythm look human-like. It does not hide the panel.
 - **Mistake** can pick a weaker verified alternative while retaining at least the configured advantage. Set it to zero to disable mistakes and the Keep Eval control.
 - **Auto New Match** takes priority over a rematch. Arena continuation can request tournament metadata from Chess.com and use the site's own controls.
 
@@ -46,7 +46,7 @@ The card starts with defaults in a separate local settings record. New preferenc
 
 Ratings come from different CCRL pools. Stockfish 19 Lite displays the full engine's reference rating. Actual strength depends on depth, time and hardware.
 
-Chrome storage holds preferences. An offscreen document runs local workers. Lichess Auto Play uses the debugger permission to send board input. Chrome may display a debugging notice. The extension does not download executable code. In Racer and Storm, turn and castling information can be estimates when game history is hidden.
+Chrome storage holds preferences and short-lived per-tab session state, so the page does not see extension keys in page storage. An offscreen document runs local workers. Auto Play uses the debugger permission to send trusted board input on both Chess.com and Lichess. Chrome may display a debugging notice. The extension does not download executable code. In Racer and Storm, turn and castling information can be estimates when game history is hidden.
 
 ## Development
 

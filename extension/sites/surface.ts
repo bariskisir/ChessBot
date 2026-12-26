@@ -98,7 +98,7 @@ export function readPieces(area: Surface) {
 }
 
 export function unmark() {
-  document.querySelectorAll("[data-chessbot-mark]").forEach((e) => e.remove());
+  document.querySelectorAll("[data-overlay-mark]").forEach((e) => e.remove());
 }
 
 export function mark(area: Surface, lan: string, risk: boolean) {
@@ -106,7 +106,7 @@ export function mark(area: Surface, lan: string, risk: boolean) {
   for (const i of [0, 2]) {
     const { row, col } = grid(lan.slice(i, i + 2), area.flipped);
     const mark = document.createElement("div");
-    mark.dataset.chessbotMark = risk ? "risk" : "move";
+    mark.dataset.overlayMark = risk ? "risk" : "move";
     if (!i) mark.dataset.origin = "";
     mark.dataset.col = String(col);
     mark.dataset.row = String(row);

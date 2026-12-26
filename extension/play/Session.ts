@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from "../preferences/schema";
 import { saveSettings, loadSettings } from "../preferences/local";
 import { message, pause } from "../platform/messages";
+import { prepareState } from "../platform/state";
 import { Reader, type Snapshot } from "../sites/reader";
 import { locate, unmark } from "../sites/surface";
 import { promotion, choosePiece } from "../sites/gesture";
@@ -83,8 +84,8 @@ export class Session {
       characterData: true,
     });
     this.timer = setInterval(this.schedule, 300);
-    void loadSettings().then(
-      (preferences) => {
+    void Promise.all([loadSettings(), prepareState()]).then(
+      ([preferences]) => {
         this.set({ ready: true, preferences, average: preferences.averageMove });
         this.schedule();
       },
@@ -207,7 +208,7 @@ export class Session {
       this.set({ notice: "Joining…" });
       this.run(async (signal) => {
         try {
-          await join(pending.arena!, signal);
+          await join(pending.arena!, signal, p.humanize);
         } catch (e) {
           if (!signal.aborted) forget();
           throw e;
@@ -251,6 +252,7 @@ export class Session {
           await switchArena(
             signal,
             (notice) => this.set({ notice }),
+            p.humanize,
             () => {
               const fresh = this.positions.read();
               return !!fresh && (location.pathname !== path || fresh.fen !== snap?.fen);
@@ -269,7 +271,7 @@ export class Session {
       this.handled.add(button);
       this.run(async (signal) => {
         this.set({ notice: "Promoting…" });
-        await choosePiece(area, button, signal);
+        await choosePiece(button, signal, this.settings().humanize);
         await pause(300, signal);
       }, true);
       return;

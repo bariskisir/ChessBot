@@ -9,6 +9,7 @@ import { rows, legalHistory, placement, start, advance } from "../extension/site
 import { grid } from "../extension/sites/surface";
 import { longest } from "../extension/sites/arena";
 import { pause } from "../extension/platform/messages";
+import { humanFactor, randomTarget } from "../extension/play/humanize";
 
 test("A missing preference set enables Humanize and preserves the playing defaults", () => {
   const p = normalizeSettings({});
@@ -156,6 +157,23 @@ test("Arena selection requires a public, active standard game in the matching cl
     { legacyId: "../../x" },
   ]) {
     assert.equal(longest([event, { ...longer, ...override }], null, 100)?.id, "alpha");
+  }
+});
+test("Humanized pacing stays bounded while varying delay and pace", () => {
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const factors = Array.from({ length: 32 }, () => humanFactor(random));
+  assert.ok(factors.every((factor) => factor >= 0.55 && factor <= 1.7));
+  assert.ok(new Set(factors).size > 8);
+  assert.equal(randomTarget(0, true, random), 0);
+  assert.equal(randomTarget(2500, false, () => 0), 0);
+  assert.equal(randomTarget(2500, false, () => 0.9999), 2500);
+  for (let i = 0; i < 64; i++) {
+    const target = randomTarget(2500, true, random);
+    assert.ok(target >= 350 && target <= 2500);
   }
 });
 test("Stop interrupts pending delay immediately", async () => {

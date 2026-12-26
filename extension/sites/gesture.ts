@@ -1,30 +1,140 @@
 import type { Move } from "chess.js";
-import { pause, type Point } from "../platform/messages";
+import type { Drag, Point, PointerPoint } from "../platform/messages";
 import { grid, names, roles, type Surface } from "./surface";
 
-function points(area: Surface, move: Move, animated: boolean) {
-  const frame = area.board.getBoundingClientRect();
-  function center(square: string) {
-    const { row, col } = grid(square, area.flipped);
-    return { x: frame.x + (frame.width * (col + 0.5)) / 8, y: frame.y + (frame.height * (row + 0.5)) / 8 };
-  }
-  const a = center(move.from),
-    b = center(move.to);
-  const segments = animated ? 6 : area.mode === "chess" ? 1 : 2;
-  return Array.from({ length: segments + 1 }, (_, i) => ({
-    x: a.x + ((b.x - a.x) * i) / segments,
-    y: a.y + ((b.y - a.y) * i) / segments,
-  }));
+let cursor: Point | null = null;
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      cursor = { x: event.clientX, y: event.clientY };
+    },
+    { capture: true, passive: true },
+  );
+
+function random(min: number, max: number) {
+  return min + Math.random() * (max - min);
+}
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+function jitter(amount: number) {
+  return random(-amount, amount);
 }
 
-async function request(path: Point[], signal: AbortSignal) {
-  const token = crypto.randomUUID();
-  const send = (points: Point[]) => chrome.runtime.sendMessage({ target: "pointer", token, points });
-  const cancel = () => void send([]).catch(() => {});
+function squarePoint(area: Surface, square: string): Point {
+  const frame = area.board.getBoundingClientRect();
+  const { row, col } = grid(square, area.flipped);
+  const wide = frame.width / 8;
+  const high = frame.height / 8;
+  return {
+    x: frame.x + (col + 0.5) * wide + random(-0.24, 0.24) * wide,
+    y: frame.y + (row + 0.5) * high + random(-0.24, 0.24) * high,
+  };
+}
+
+function elementPoint(rect: DOMRect): Point {
+  return {
+    x: rect.left + rect.width * random(0.32, 0.68),
+    y: rect.top + rect.height * random(0.32, 0.68),
+  };
+}
+
+function curvePoint(from: Point, to: Point, t: number, bend: number): Point {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy);
+  const nx = distance ? -dy / distance : 0;
+  const ny = distance ? dx / distance : 0;
+  const c1x = from.x + dx * 0.32 + nx * bend;
+  const c1y = from.y + dy * 0.32 + ny * bend;
+  const c2x = from.x + dx * 0.68 + nx * bend * 0.85;
+  const c2y = from.y + dy * 0.68 + ny * bend * 0.85;
+  const u = 1 - t;
+  return {
+    x: u * u * u * from.x + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * to.x,
+    y: u * u * u * from.y + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * to.y,
+  };
+}
+
+function hoverPath(to: Point, animated: boolean, quick: boolean) {
+  if (!animated) return { points: [{ x: to.x, y: to.y, wait: 0 }] as PointerPoint[], press: 0 };
+  const from = cursor ?? { x: to.x + random(-120, 120), y: to.y + random(-120, 120) };
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  const steps = clamp(Math.round(distance / (quick ? 70 : 45)), 3, quick ? 6 : 12);
+  const duration = clamp(distance * (quick ? 0.35 : 0.65), quick ? 45 : 90, quick ? 140 : 240);
+  const bend = random(-0.14, 0.14) * distance;
+  const base = duration / steps;
+  const points: PointerPoint[] = [];
+  for (let i = 1; i <= steps; i++) {
+    const point = curvePoint(from, to, i / steps, bend);
+    const last = i === steps;
+    points.push({
+      x: last ? to.x : point.x + jitter(0.7),
+      y: last ? to.y : point.y + jitter(0.7),
+      wait: last
+        ? Math.round(random(quick ? 18 : 35, quick ? 55 : 105))
+        : Math.max(1, Math.round(base * random(0.75, 1.3))),
+    });
+  }
+  return { points, press: points.length - 1 };
+}
+
+function dragPath(from: Point, to: Point, animated: boolean, quick: boolean) {
+  if (!animated) return [{ x: to.x, y: to.y, wait: 0 }] as PointerPoint[];
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  const steps = clamp(Math.round(distance / (quick ? 30 : 20)), quick ? 5 : 9, quick ? 12 : 22);
+  const duration = clamp(
+    distance * (quick ? 0.5 : 0.92) + random(quick ? 40 : 80, quick ? 90 : 190),
+    quick ? 110 : 190,
+    quick ? 230 : 520,
+  );
+  const bend = random(-1, 1) * distance * random(0.06, 0.18);
+  const base = duration / steps;
+  const pauseAt = Math.random() < 0.24 ? Math.floor(random(1, steps)) : -1;
+  const points: PointerPoint[] = [];
+  for (let i = 1; i <= steps; i++) {
+    const point = curvePoint(from, to, i / steps, bend);
+    const last = i === steps;
+    let wait = Math.max(1, Math.round(base * random(0.7, 1.35)));
+    if (i === pauseAt) wait += Math.round(random(20, 60));
+    if (last) wait = Math.round(random(quick ? 8 : 15, quick ? 25 : 45));
+    points.push({
+      x: last ? to.x : point.x + jitter(quick ? 0.4 : 0.8),
+      y: last ? to.y : point.y + jitter(quick ? 0.4 : 0.8),
+      wait,
+    });
+  }
+  return points;
+}
+
+function buildPath(
+  to: Point,
+  animated: boolean,
+  quick: boolean,
+  kind: "drag" | "click",
+  dragTo?: Point,
+): Drag {
+  const hover = hoverPath(to, animated, quick);
+  const points = [...hover.points];
+  if (kind === "drag" && dragTo) points.push(...dragPath(to, dragTo, animated, quick));
+  return {
+    target: "pointer",
+    token: crypto.randomUUID(),
+    kind,
+    press: hover.press,
+    hold: animated ? Math.round(random(quick ? 18 : 40, quick ? 45 : 110)) : 0,
+    points,
+  };
+}
+
+async function request(payload: Drag, signal: AbortSignal) {
+  const send = (body: Drag) => chrome.runtime.sendMessage(body);
+  const cancel = () => void send({ target: "pointer", token: payload.token, points: [] }).catch(() => {});
   signal.throwIfAborted();
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const answer = await send(path);
+    const answer = await send(payload);
     signal.throwIfAborted();
     if (!answer?.ok) throw Error(answer?.error ?? "Pointer unavailable");
   } finally {
@@ -32,43 +142,17 @@ async function request(path: Point[], signal: AbortSignal) {
   }
 }
 
-function fire(target: Element, at: Point, phase: "down" | "move" | "up") {
-  const options = {
-    view: window,
-    bubbles: true,
-    cancelable: true,
-    buttons: phase === "up" ? 0 : 1,
-    clientX: at.x,
-    clientY: at.y,
-  };
-  target.dispatchEvent(
-    new PointerEvent("pointer" + phase, { ...options, pointerType: "mouse", pointerId: 1, isPrimary: true }),
-  );
-  target.dispatchEvent(new MouseEvent("mouse" + phase, options));
-  if (phase === "up") target.dispatchEvent(new MouseEvent("click", options));
-}
-
-export async function gesture(area: Surface, move: Move, animated: boolean, signal: AbortSignal) {
-  const path = points(area, move, animated);
-  if (area.mode !== "chess") return request(path, signal);
-  const first = path[0]!;
-  const target = (p: Point) => document.elementFromPoint(p.x, p.y) ?? area.board;
-  const origin = target(first);
-  if (!area.board.contains(origin)) throw Error("Board obstructed");
-  signal.throwIfAborted();
-  fire(origin, first, "down");
-  try {
-    for (const point of path.slice(1)) {
-      if (animated) await pause(16, signal);
-      signal.throwIfAborted();
-      fire(target(point), point, "move");
-    }
-    const last = path.at(-1)!;
-    fire(target(last), last, "up");
-  } finally {
-    if (signal.aborted)
-      origin.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1, bubbles: true }));
-  }
+export async function gesture(
+  area: Surface,
+  move: Move,
+  animated: boolean,
+  signal: AbortSignal,
+  quick = false,
+) {
+  const from = squarePoint(area, move.from);
+  const to = squarePoint(area, move.to);
+  await request(buildPath(from, animated, quick, "drag", to), signal);
+  cursor = to;
 }
 
 export function promotion(area: Surface, kind = "q") {
@@ -80,11 +164,29 @@ export function promotion(area: Surface, kind = "q") {
     (el) => el.getClientRects().length > 0,
   );
 }
-export async function choosePiece(area: Surface, button: HTMLElement, signal: AbortSignal) {
-  signal.throwIfAborted();
-  const rect = button.getBoundingClientRect();
-  const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-  if (area.mode !== "chess") return request([point], signal);
-  fire(button, point, "down");
-  fire(button, point, "up");
+
+export async function choosePiece(
+  button: HTMLElement,
+  signal: AbortSignal,
+  animated = true,
+  quick = false,
+) {
+  const point = elementPoint(button.getBoundingClientRect());
+  await request(buildPath(point, animated, quick, "click"), signal);
+  cursor = point;
+}
+
+export async function clickElement(button: HTMLElement, animated: boolean, signal: AbortSignal) {
+  if (!button.getClientRects().length) {
+    button.click();
+    return;
+  }
+  const point = elementPoint(button.getBoundingClientRect());
+  try {
+    await request(buildPath(point, animated, false, "click"), signal);
+    cursor = point;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    button.click();
+  }
 }

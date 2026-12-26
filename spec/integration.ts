@@ -50,6 +50,10 @@ async function listen(page: Page) {
   await page.evaluate(() => {
     const board = document.querySelector("wc-chess-board,cg-board")!;
     board.setAttribute("data-drops", "0");
+    board.setAttribute("data-moves", "0");
+    board.addEventListener("mousemove", () => {
+      board.setAttribute("data-moves", String(Number(board.getAttribute("data-moves")) + 1));
+    });
     board.addEventListener("mouseup", (event) => {
       board.setAttribute("data-trusted", String(event.isTrusted));
       board.setAttribute("data-drops", String(Number(board.getAttribute("data-drops")) + 1));
@@ -140,6 +144,8 @@ try {
   await page.keyboard.press("Escape");
   await expect(page.locator(".score .white")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(page.locator(".score .black")).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toMatch(/chessbot/i);
+  expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toMatch(/chessbot/i);
   await expect(ui(page, "Humanize")).toBeChecked();
   await ui(page, "Mistake").press("Home");
   await expect(ui(page, "Keep Eval")).toBeDisabled();
@@ -223,7 +229,7 @@ try {
   }
   await context.setOffline(true);
   await play(page);
-  await expect(page.locator("[data-chessbot-mark]")).toHaveCount(2, { timeout: 20000 });
+  await expect(page.locator("[data-overlay-mark]")).toHaveCount(2, { timeout: 20000 });
   await expect(page.locator(".score b")).not.toHaveText("—");
   const san = await page.locator(".move").innerText();
   expect(initial.moves()).toContain(san);
@@ -257,7 +263,7 @@ try {
       { newBoard: html(false, css, game.fen()), moves: game.history() },
     );
     await expect(page.locator(".history span")).toHaveText(suggestions.slice(-2));
-    await expect(page.locator("[data-chessbot-mark]")).toHaveCount(2, { timeout: 20000 });
+    await expect(page.locator("[data-overlay-mark]")).toHaveCount(2, { timeout: 20000 });
     const next = await page.locator(".move").innerText();
     expect(game.moves()).toContain(next);
     suggestions.push(next);
@@ -272,7 +278,7 @@ try {
   await ui(page, "Average Move").uncheck();
   await settings(page);
   await expect(page.locator(".score b")).toHaveText("—");
-  await expect(page.locator("[data-chessbot-mark]")).toHaveCount(0);
+  await expect(page.locator("[data-overlay-mark]")).toHaveCount(0);
   await context.setOffline(false);
   console.log("Passed persistent move mode, two previous suggestions and continuous evaluation");
   console.log("Passed offline evaluation and highlights");
@@ -284,7 +290,9 @@ try {
     await ui(tab, "Humanize").setChecked(url === lichess);
     await play(tab);
     await expect(board).toHaveAttribute("data-drops", "1", { timeout: 20000 });
-    await expect(board).toHaveAttribute("data-trusted", String(url === lichess));
+    await expect(board).toHaveAttribute("data-trusted", "true");
+    if (url === lichess)
+      expect(Number(await board.getAttribute("data-moves"))).toBeGreaterThan(5);
     await stop(tab);
     await tab.waitForTimeout(1900);
     await expect(board).toHaveAttribute("data-drops", "1");
@@ -357,7 +365,7 @@ try {
   });
   await expect(mirrored.getByRole("status")).toHaveText("Waiting…");
   expect(await evaluation(mirrored)).toEqual(lastScore);
-  await expect(mirrored.locator("[data-chessbot-mark]")).toHaveCount(0);
+  await expect(mirrored.locator("[data-overlay-mark]")).toHaveCount(0);
   await mirrored.evaluate(() => {
     const pawn = Array.from(document.querySelectorAll<HTMLElement>("piece.white.pawn")).find((el) =>
       el.style.transform.includes("180px, 60px"),
@@ -391,8 +399,8 @@ try {
   const other = await open(later);
   await Promise.all([play(page), play(other)]);
   await stop(page);
-  await expect(other.locator("[data-chessbot-mark]")).toHaveCount(2, { timeout: 20000 });
-  await expect(page.locator("[data-chessbot-mark]")).toHaveCount(0);
+  await expect(other.locator("[data-overlay-mark]")).toHaveCount(2, { timeout: 20000 });
+  await expect(page.locator("[data-overlay-mark]")).toHaveCount(0);
   await stop(other);
   await other.close();
   console.log("Passed independent tab cancellation");
@@ -401,9 +409,13 @@ try {
   await ui(post, "Auto Play").check();
   await ui(post, "Auto Rematch").check();
   await post.evaluate(() => {
-    document
-      .querySelectorAll("button")
-      .forEach((el) => (el.onclick = () => (document.body.dataset.clicked = el.innerText)));
+    document.querySelectorAll("button").forEach(
+      (el) =>
+        (el.onclick = (event) => {
+          document.body.dataset.clicked = el.innerText;
+          document.body.dataset.clickTrusted = String(event.isTrusted);
+        }),
+    );
   });
   await play(post);
   await expect(post.getByRole("status")).toHaveText("Waiting…");
@@ -412,6 +424,7 @@ try {
   expect(await post.locator("body").getAttribute("data-clicked")).toBeNull();
   await play(post);
   await expect(post.locator("body")).toHaveAttribute("data-clicked", "New Game");
+  await expect(post.locator("body")).toHaveAttribute("data-click-trusted", "true");
   await stop(post);
   await post.close();
   const arena = await open(race);
@@ -419,8 +432,9 @@ try {
     const button = document.querySelector("button")!;
     let attempts = 0;
     const started = Date.now();
-    button.onclick = () => {
+    button.onclick = (event) => {
       document.body.dataset.attempts = String(++attempts);
+      document.body.dataset.arenaTrusted = String(event.isTrusted);
       if (attempts === 2) {
         document.body.dataset.elapsed = String(Date.now() - started);
         document.body.insertAdjacentHTML(
@@ -432,6 +446,7 @@ try {
   });
   await play(arena);
   await expect(arena.locator("body")).toHaveAttribute("data-attempts", "2", { timeout: 6500 });
+  await expect(arena.locator("body")).toHaveAttribute("data-arena-trusted", "true");
   expect(Number(await arena.locator("body").getAttribute("data-elapsed"))).toBeGreaterThanOrEqual(3000);
   await expect(arena.getByRole("status")).toHaveText("Queued");
   await arena.waitForTimeout(3100);

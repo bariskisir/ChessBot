@@ -1,8 +1,17 @@
 import type { Analysis, EngineRequest } from "../search/protocol";
 import type { Settings } from "../preferences/schema";
 export type Point = { x: number; y: number };
-export type Drag = { target: "pointer"; token: string; points: Point[] };
-export type Request = Drag | EngineRequest;
+export type PointerPoint = Point & { wait?: number };
+export type Drag = {
+  target: "pointer";
+  token: string;
+  points: PointerPoint[];
+  kind?: "drag" | "click";
+  press?: number;
+  hold?: number;
+};
+export type TabRequest = { target: "background"; action: "tab" };
+export type Request = Drag | EngineRequest | TabRequest;
 
 export function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {

@@ -1,11 +1,11 @@
-[data-chessbot-mark] {
+[data-overlay-mark] {
   position: absolute;
   z-index: 4;
   width: 12.5%;
   height: 12.5%;
   background: rgb(54 206 138 / 40%);
   pointer-events: none;
-  &[data-chessbot-mark="risk"] {
+  &[data-overlay-mark="risk"] {
     background: rgb(237 114 79 / 52%);
   }
   &[data-origin] {

@@ -1,4 +1,6 @@
 import { pause } from "../platform/messages";
+import { readState, removeState, writeState } from "../platform/state";
+import { clickElement } from "./gesture";
 
 type Arena = { legacyId: string; id: string; category: string; end: number };
 type Data = Record<string, unknown>;
@@ -90,9 +92,9 @@ export function visible(selector: string, label?: RegExp) {
       (!label || label.test(node.innerText.trim() || node.getAttribute("aria-label") || "")),
   );
 }
-const arenaKey = "chessbot.arena";
-const metaKey = "chessbot.match";
-export const clearQueue = () => sessionStorage.removeItem(arenaKey);
+const arenaKey = "arena";
+const metaKey = "match";
+export const clearQueue = () => void removeState(arenaKey);
 export const nextArena = () =>
   visible(
     '[data-cy="next-arena-game-button"],.game-over-arena-button-component button:not(.game-over-arena-button-finding)',
@@ -103,15 +105,15 @@ export const searching = () =>
   Array.from(document.querySelectorAll<HTMLElement>(".game-over-arena-button-finding")).some((el) =>
     el.checkVisibility({ checkVisibilityCSS: true }),
   );
-function record(stage: "lobby" | "queued", arena: Arena | null) {
-  sessionStorage.setItem(
+async function record(stage: "lobby" | "queued", arena: Arena | null) {
+  await writeState(
     arenaKey,
     JSON.stringify({ path: location.pathname, stage, arena, created: Date.now() }),
   );
 }
 export function pendingArena() {
   try {
-    const data = JSON.parse(sessionStorage.getItem(arenaKey) ?? "null");
+    const data = JSON.parse(readState(arenaKey) ?? "null");
     if (data && Date.now() - data.created < 600000 && ["lobby", "queued"].includes(data.stage))
       return data as { path: string; stage: string; arena: Arena | null };
   } catch {}
@@ -119,17 +121,18 @@ export function pendingArena() {
 }
 export function entered(arena: Arena | null) {
   clearQueue();
-  if (arena) sessionStorage.setItem(metaKey, JSON.stringify({ arena, path: location.pathname }));
+  if (arena) void writeState(metaKey, JSON.stringify({ arena, path: location.pathname }));
 }
 
 export async function switchArena(
   signal: AbortSignal,
   notify: (text: string) => void,
+  humanized: boolean,
   arrived: () => boolean,
 ) {
   let previous: Arena | null = null;
   try {
-    const stored = JSON.parse(sessionStorage.getItem(metaKey) ?? "null");
+    const stored = JSON.parse(readState(metaKey) ?? "null");
     if (stored?.path === location.pathname) previous = stored.arena;
   } catch {}
   for (let i = 1; i <= 3; i++) {
@@ -137,11 +140,11 @@ export async function switchArena(
     if (searching() || arrived()) return;
     const button = nextArena();
     if (button) {
-      record("queued", previous);
+      await record("queued", previous);
       notify(`Arena ${i}/3`);
-      button.click();
+      await clickElement(button, humanized, signal);
     }
-    const end = Date.now() + 3000;
+    const end = Date.now() + 3000 + (humanized ? Math.random() * 500 : 0);
     while (Date.now() < end) {
       if (searching() || arrived()) return;
       await pause(Math.min(150, end - Date.now()), signal);
@@ -162,14 +165,14 @@ export async function switchArena(
     signal.throwIfAborted();
     if (searching() || arrived()) return;
     if (chosen) {
-      record("lobby", chosen);
+      await record("lobby", chosen);
       location.assign("/play/arena/" + chosen.legacyId);
       return;
     }
     await pause(30000, signal);
   }
 }
-export async function join(arena: Arena, signal: AbortSignal) {
+export async function join(arena: Arena, signal: AbortSignal, humanized = true) {
   const timeout = Date.now() + 20000;
   let joined = false,
     tries = 0,
@@ -177,18 +180,18 @@ export async function join(arena: Arena, signal: AbortSignal) {
   while (Date.now() < timeout && Date.now() < arena.end) {
     signal.throwIfAborted();
     if (searching()) {
-      record("queued", arena);
+      await record("queued", arena);
       return;
     }
     const button = visible(".arena-footer-component button", /^join$/i);
     const play = visible(".arena-footer-component button", /^next game$/i);
     if (button && !joined) {
       joined = true;
-      button.click();
+      await clickElement(button, humanized, signal);
     } else if (play && Date.now() >= next && tries < 3) {
-      record("queued", arena);
-      play.click();
-      next = Date.now() + 3000;
+      await record("queued", arena);
+      await clickElement(play, humanized, signal);
+      next = Date.now() + 3000 + (humanized ? Math.random() * 500 : 0);
       tries++;
     }
     if (!location.pathname.startsWith("/play/arena/")) return;
