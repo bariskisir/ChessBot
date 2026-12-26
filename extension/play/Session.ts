@@ -5,7 +5,7 @@ import { prepareState } from "../platform/state";
 import { Reader, type Snapshot } from "../sites/reader";
 import { locate, unmark } from "../sites/surface";
 import { promotion, choosePiece } from "../sites/gesture";
-import { entered, join, pendingArena, searching, switchArena } from "../sites/arena";
+import { entered, join, pendingArena, resultShown, searching, switchArena } from "../sites/arena";
 import type { Variation } from "../search/protocol";
 import { firstTurn, Watches } from "./budget";
 import { follow, forget, returning, trigger } from "./follow";
@@ -57,6 +57,8 @@ export class Session {
   private locked = false;
   private handled = new WeakSet<Element>();
   private arenaResult = "";
+  private arenaAttempts = 0;
+  private arenaQueued = false;
   private match = "";
   private previous = "";
   private best = false;
@@ -66,13 +68,16 @@ export class Session {
     this.observer = new MutationObserver((records) => {
       if (!this.view.running) return;
       const watch =
-        "wc-chess-board,chess-board,wc-simple-move-list,.round__app,.puzzle-play,.racer--play,.storm--play,.clock-component,.game-over-modal-component,.game-over-arena-button-component,.arena-footer-component";
+        "wc-chess-board,chess-board,wc-simple-move-list,.round__app,.puzzle-play,.racer--play,.storm--play,.clock-component,.board-modal-container-container,.board-modal-component,.game-over-modal-shell-container,.game-over-modal-component,.game-over-arena-button-component,.new-game-buttons-component,.arena-footer-component";
       if (
         records.some(
           (record) =>
             (record.target instanceof Element ? record.target : record.target.parentElement)?.closest(
               watch,
-            ) || Array.from(record.addedNodes).some((node) => node instanceof Element && node.matches(watch)),
+            ) ||
+            Array.from(record.addedNodes).some(
+              (node) => node instanceof Element && (node.matches(watch) || !!node.querySelector(watch)),
+            ),
         )
       )
         this.schedule();
@@ -123,10 +128,15 @@ export class Session {
     this.pending = this.locked = false;
     unmark();
   }
-  private start() {
-    this.reset();
+  private clearActions() {
     this.handled = new WeakSet();
     this.arenaResult = "";
+    this.arenaAttempts = 0;
+    this.arenaQueued = false;
+  }
+  private start() {
+    this.reset();
+    this.clearActions();
     this.set({ running: true, notice: "Starting…", problem: false });
     this.heartbeat();
     this.schedule();
@@ -139,6 +149,8 @@ export class Session {
       return;
     }
     this.reset();
+    this.arenaQueued = false;
+    this.arenaAttempts = 0;
     this.set({ running: false, score: null, notice: "Stopped", problem: false });
   }
   change(patch: Partial<Settings>) {
@@ -148,8 +160,7 @@ export class Session {
     if (patch.panelPos) return;
     if (!preferences.autoPlay || !preferences.autoNewMatch) forget();
     this.reset();
-    this.handled = new WeakSet();
-    this.arenaResult = "";
+    this.clearActions();
     this.set({ notice: this.view.running ? "Updating…" : "Ready", problem: false });
     this.heartbeat();
     this.schedule();
@@ -225,18 +236,24 @@ export class Session {
       return;
     }
     const snap = this.positions.read();
+    const inLobby = location.pathname.startsWith("/play/arena/");
+    const queueActive = searching();
+    const ended = location.hostname.endsWith("chess.com") && resultShown();
     if (
       pending &&
       snap &&
-      pending.path !== location.pathname &&
-      !location.pathname.startsWith("/play/arena/")
+      !inLobby &&
+      !queueActive &&
+      !ended &&
+      (pending.path !== location.pathname ||
+        (pending.fen !== null && snap.fen !== pending.fen) ||
+        !snap.board.classList.contains("board-disabled"))
     ) {
       entered(pending.arena);
       this.match = "";
-    } else if (
-      p.autoNewMatch &&
-      (searching() || (pending?.stage === "queued" && location.pathname.startsWith("/play/arena/")))
-    ) {
+      this.clearActions();
+    } else if (p.autoNewMatch && (queueActive || (pending?.stage === "queued" && inLobby))) {
+      if (queueActive) this.arenaQueued = true;
       if (this.view.notice !== "Queued") {
         this.reset();
         this.set({ notice: "Queued" });
@@ -248,25 +265,62 @@ export class Session {
     const action = follow(p);
     if (action) {
       const { button, kind } = action;
-      const result = location.pathname + ":" + snap?.fen;
-      if (this.handled.has(button) || (kind === "arena" && result === this.arenaResult)) return;
-      this.reset();
-      this.handled.add(button);
-      this.set({ notice: "Waiting…" });
-      if (kind === "arena") this.arenaResult = result;
-      this.run(async (signal) => {
-        if (kind === "arena") {
-          const path = location.pathname;
-          await switchArena(
+      const fromFen = snap?.fen ?? (this.previous || null);
+      const result = location.pathname + ":" + (fromFen ?? "");
+      if (kind === "arena") {
+        if (result !== this.arenaResult) {
+          this.arenaResult = result;
+          this.arenaAttempts = 0;
+          this.arenaQueued = false;
+          this.handled.delete(button);
+        } else if (this.arenaQueued) {
+          this.arenaQueued = false;
+          this.handled.delete(button);
+        } else if (this.handled.has(button) || this.arenaAttempts >= 3) {
+          return;
+        }
+        const path = location.pathname;
+        const startAttempt = this.arenaAttempts + 1;
+        this.reset();
+        this.handled.add(button);
+        this.set({ notice: "Waiting…" });
+        this.run(async (signal) => {
+          const outcome = await switchArena(
             signal,
             (notice) => this.set({ notice }),
             p.humanize,
-            () => {
+            (clicked) => {
+              if (searching() || resultShown() || location.pathname.startsWith("/play/arena/"))
+                return false;
               const fresh = this.positions.read();
-              return !!fresh && (location.pathname !== path || fresh.fen !== snap?.fen);
+              if (!fresh) return false;
+              if (location.pathname !== path) return true;
+              if (fromFen !== null && fresh.fen !== fromFen) return true;
+              return clicked && !fresh.board.classList.contains("board-disabled");
+            },
+            {
+              fromFen,
+              startAttempt,
+              onAttempt: (attempt) => {
+                this.arenaAttempts = attempt;
+              },
             },
           );
-        } else if (!(await trigger(action, p, signal))) this.handled.delete(button);
+          if (signal.aborted) return;
+          if (outcome === "queued") this.arenaQueued = true;
+          else if (outcome === "arrived") {
+            this.clearActions();
+            this.match = "";
+          } else this.match = "";
+        }, true);
+        return;
+      }
+      if (this.handled.has(button)) return;
+      this.reset();
+      this.handled.add(button);
+      this.set({ notice: "Waiting…" });
+      this.run(async (signal) => {
+        if (!(await trigger(action, p, signal))) this.handled.delete(button);
         if (!signal.aborted) this.match = "";
       }, true);
       return;
@@ -300,7 +354,7 @@ export class Session {
     }
     this.confirmed = snap.key;
     this.set({ side: snap.player });
-    this.arenaResult = "";
+    this.clearActions();
     this.run((signal) =>
       takeTurn({
         snapshot: snap,

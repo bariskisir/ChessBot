@@ -198,17 +198,64 @@ export async function choosePiece(
   cursor = point;
 }
 
+function hittable(button: HTMLElement, point: Point) {
+  if (point.x < 0 || point.y < 0 || point.x > window.innerWidth || point.y > window.innerHeight)
+    return false;
+  const hit = document.elementFromPoint(point.x, point.y);
+  return !!hit && (hit === button || button.contains(hit));
+}
+
+function clickTarget(button: HTMLElement): Point | null {
+  let rect = button.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  if (
+    rect.top < 0 ||
+    rect.bottom > window.innerHeight ||
+    rect.left < 0 ||
+    rect.right > window.innerWidth
+  ) {
+    button.scrollIntoView({ block: "nearest", inline: "nearest" });
+    rect = button.getBoundingClientRect();
+  }
+  const sample = elementPoint(rect);
+  if (hittable(button, sample)) return sample;
+  const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  if (hittable(button, center)) return center;
+  return null;
+}
+
 export async function clickElement(button: HTMLElement, animated: boolean, signal: AbortSignal) {
   if (!button.getClientRects().length) {
     button.click();
     return;
   }
-  const point = elementPoint(button.getBoundingClientRect());
+  const point = clickTarget(button);
+  if (!point) {
+    button.click();
+    return;
+  }
+  let clicked = false;
+  const onClick = (event: MouseEvent) => {
+    if (event.target instanceof Node && (event.target === button || button.contains(event.target)))
+      clicked = true;
+  };
+  window.addEventListener("click", onClick, { capture: true });
   try {
     await request(buildPath(point, animated, false, "click"), signal);
     cursor = point;
   } catch (error) {
     if (signal.aborted) throw error;
+  } finally {
+    window.removeEventListener("click", onClick, { capture: true });
+  }
+  if (
+    !clicked &&
+    !signal.aborted &&
+    button.isConnected &&
+    button.checkVisibility({ checkVisibilityCSS: true }) &&
+    button.getClientRects().length > 0 &&
+    !button.matches(":disabled,[aria-disabled=true],[data-disabled=true],[data-loading=true]")
+  ) {
     button.click();
   }
 }

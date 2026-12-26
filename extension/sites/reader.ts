@@ -122,7 +122,9 @@ export class Reader {
       active &&
       (area.mode !== "puzzle" ||
         !!area.root.querySelector(".puzzle__feedback.play,.puzzle__feedback.good")) &&
-      !area.root.querySelector(".result-wrap .status,.game__meta section.status:not(:empty)");
+      !area.root.querySelector(
+        ".result-wrap .status,.game__meta section.status:not(:empty),wc-simple-move-list .result-row,wc-simple-move-list .game-result",
+      );
     return { ...area, fen, live, key: [this.path, area.player, area.flipped, live, fen].join("|") };
   }
 }

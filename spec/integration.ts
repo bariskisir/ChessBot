@@ -20,6 +20,7 @@ const lichess = "https://lichess.org/abcd1234/white";
 const promote = chess + "?test=promotion";
 const flip = lichess + "?test=flipped";
 const race = chess + "?test=arena";
+const timeout = "https://www.chess.com/game/live/1";
 const result = chess + "?test=end";
 const puzzle = "https://lichess.org/training/fixture";
 const later = chess + "?test=double";
@@ -74,6 +75,25 @@ try {
     if (url === flip)
       return route.fulfill({ contentType: "text/html", body: html(true, css, undefined, true) });
     if (url === later) return route.fulfill({ contentType: "text/html", body: html(false, css) });
+    if (url === timeout)
+      return route.fulfill({
+        contentType: "text/html",
+        body:
+          html(false, css, "6k1/5ppp/8/8/8/8/4QPPP/6K1 w - - 0 1")
+            .replace("<wc-chess-board>", '<wc-chess-board class="board flipped board-disabled">')
+            .replace(
+              "</body>",
+              '<wc-simple-move-list><div class="main-line-row result-row"><span class="game-result">0-1</span></div></wc-simple-move-list>' +
+                '<div class="board-modal-container-container" style=""><div class="board-modal-component"><div class="game-over-modal-shell-container">' +
+                '<div class="game-over-arena-button-component">' +
+                '<button class="game-over-arena-button-button" data-disabled="false" data-loading="false" type="button" style=""><span>Next Arena Game</span></button>' +
+                '<button class="game-over-arena-button-button game-over-arena-button-finding" data-disabled="false" data-loading="false" type="button" style="display: none;"><span>Finding Next Game...</span></button>' +
+                "</div></div></div></div>" +
+                '<div class="new-game-buttons-component"><div class="new-game-buttons-buttons">' +
+                '<button data-disabled="false" data-loading="false" type="button" aria-label="Next Arena Game"><svg data-glyph="game-type-arena"></svg><span>Next Arena Game</span></button>' +
+                "</div></div></body>",
+            ),
+      });
     if (url === race || url === result)
       return route.fulfill({
         contentType: "text/html",
@@ -485,6 +505,65 @@ try {
   await expect(arena.locator("body")).toHaveAttribute("data-attempts", "2");
   await stop(arena);
   await arena.close();
+  const droppedQueue = await open(timeout);
+  await droppedQueue.evaluate((freshBoard) => {
+    const board = document.querySelector("wc-chess-board")!;
+    const piece = board.querySelector(".piece")!;
+    piece.classList.add("animating");
+    setTimeout(() => piece.classList.remove("animating"), 150);
+    const modal = document.querySelector<HTMLElement>(".board-modal-container-container")!;
+    const button = document.querySelector<HTMLButtonElement>(
+      ".game-over-arena-button-button:not(.game-over-arena-button-finding)",
+    )!;
+    const finding = document.querySelector<HTMLButtonElement>(".game-over-arena-button-finding")!;
+    const sidebar = document.querySelector<HTMLElement>(".new-game-buttons-component")!;
+    const moveList = document.querySelector<HTMLElement>("wc-simple-move-list")!;
+    let clicks = 0;
+    button.onclick = () => {
+      document.body.dataset.clicks = String(++clicks);
+      button.style.display = "none";
+      finding.style.display = "";
+      if (clicks === 1) {
+        setTimeout(() => {
+          finding.style.display = "none";
+          button.style.display = "";
+        }, 300);
+      } else if (clicks === 2) {
+        setTimeout(() => {
+          modal.style.display = "none";
+          sidebar.style.display = "none";
+          moveList.innerHTML = "";
+          board.className = "board";
+          const parsed = new DOMParser().parseFromString(freshBoard, "text/html");
+          board.innerHTML = parsed.querySelector("wc-chess-board")!.innerHTML;
+          document.querySelector("#board-layout-player-bottom .clock-player-turn")?.remove();
+          document.body.insertAdjacentHTML(
+            "beforeend",
+            '<div id="board-layout-player-top"><div class="clock-player-turn"></div></div>',
+          );
+          setTimeout(() => {
+            board.className = "board board-disabled";
+            finding.style.display = "none";
+            button.style.display = "";
+            modal.style.display = "";
+            sidebar.style.display = "";
+            const cover = document.createElement("div");
+            cover.style.cssText = "position:fixed;inset:0;z-index:99999;background:transparent;";
+            cover.onclick = () => {
+              document.body.dataset.coverClicked = "true";
+            };
+            document.body.append(cover);
+          }, 500);
+        }, 250);
+      }
+    };
+  }, html(false, css, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"));
+  await play(droppedQueue);
+  await expect(droppedQueue.locator("body")).toHaveAttribute("data-clicks", "3", { timeout: 10000 });
+  await expect(droppedQueue.getByRole("status")).toHaveText("Queued");
+  expect(await droppedQueue.locator("body").getAttribute("data-cover-clicked")).toBeNull();
+  await stop(droppedQueue);
+  await droppedQueue.close();
   console.log("Passed game priority, stop, arena retries and queue guard");
   const training = await open(puzzle);
   await settings(training);

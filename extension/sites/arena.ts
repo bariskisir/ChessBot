@@ -83,13 +83,18 @@ async function identify(signal: AbortSignal) {
   return decode((await service("GetTournament", { tournamentId }, signal)).tournament);
 }
 
+function shown(node: HTMLElement) {
+  return node.checkVisibility({ checkVisibilityCSS: true }) && node.getClientRects().length > 0;
+}
+function labelOf(node: HTMLElement) {
+  return (node.innerText || node.textContent || "").trim() || node.getAttribute("aria-label") || "";
+}
 export function visible(selector: string, label?: RegExp) {
   return Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
     (node) =>
-      node.checkVisibility({ checkVisibilityCSS: true }) &&
-      node.getClientRects().length > 0 &&
-      !node.matches(":disabled,[aria-disabled=true]") &&
-      (!label || label.test(node.innerText.trim() || node.getAttribute("aria-label") || "")),
+      shown(node) &&
+      !node.matches(":disabled,[aria-disabled=true],[data-disabled=true],[data-loading=true]") &&
+      (!label || label.test(labelOf(node))),
   );
 }
 const arenaKey = "arena";
@@ -99,23 +104,43 @@ export const nextArena = () =>
   visible(
     '[data-cy="next-arena-game-button"],.game-over-arena-button-component button:not(.game-over-arena-button-finding)',
     /^(?!.*(finding|cancel))/i,
-  ) ?? visible("button", /^next arena game$/i);
+  ) ??
+  visible(
+    '.new-game-buttons-component button:has([data-glyph="game-type-arena"])',
+    /^(?!.*(finding|cancel))/i,
+  ) ??
+  visible("button", /^next arena game$/i);
 export const searching = () =>
   !!visible(".arena-footer-component button", /^cancel$/i) ||
-  Array.from(document.querySelectorAll<HTMLElement>(".game-over-arena-button-finding")).some((el) =>
-    el.checkVisibility({ checkVisibilityCSS: true }),
-  );
-async function record(stage: "lobby" | "queued", arena: Arena | null) {
+  Array.from(document.querySelectorAll<HTMLElement>(".game-over-arena-button-finding")).some(shown) ||
+  Array.from(
+    document.querySelectorAll<HTMLElement>(
+      ".game-over-arena-button-component button,.new-game-buttons-component button",
+    ),
+  ).some((el) => shown(el) && /\bfinding\b|^cancel$/i.test(labelOf(el)));
+export const resultShown = () =>
+  !!nextArena() ||
+  Array.from(
+    document.querySelectorAll<HTMLElement>(
+      ".game-over-arena-button-component,.game-over-modal-component,.game-over-modal-shell-container,.new-game-buttons-component button,wc-simple-move-list .result-row,wc-simple-move-list .game-result",
+    ),
+  ).some(shown);
+async function record(stage: "lobby" | "queued", arena: Arena | null, fen: string | null = null) {
   await writeState(
     arenaKey,
-    JSON.stringify({ path: location.pathname, stage, arena, created: Date.now() }),
+    JSON.stringify({ path: location.pathname, stage, arena, fen, created: Date.now() }),
   );
 }
 export function pendingArena() {
   try {
     const data = JSON.parse(readState(arenaKey) ?? "null");
     if (data && Date.now() - data.created < 600000 && ["lobby", "queued"].includes(data.stage))
-      return data as { path: string; stage: string; arena: Arena | null };
+      return {
+        path: String(data.path ?? ""),
+        stage: data.stage as "lobby" | "queued",
+        arena: (data.arena ?? null) as Arena | null,
+        fen: typeof data.fen === "string" ? data.fen : null,
+      };
   } catch {}
   return null;
 }
@@ -124,36 +149,66 @@ export function entered(arena: Arena | null) {
   if (arena) void writeState(metaKey, JSON.stringify({ arena, path: location.pathname }));
 }
 
+export type ArenaOutcome = "queued" | "arrived" | "switched";
+
 export async function switchArena(
   signal: AbortSignal,
   notify: (text: string) => void,
   humanized: boolean,
-  arrived: () => boolean,
-) {
+  arrived: (clicked: boolean) => boolean,
+  options?: {
+    fromFen?: string | null;
+    startAttempt?: number;
+    onAttempt?: (attempt: number) => void;
+  },
+): Promise<ArenaOutcome> {
   let previous: Arena | null = null;
   try {
     const stored = JSON.parse(readState(metaKey) ?? "null");
     if (stored?.path === location.pathname) previous = stored.arena;
   } catch {}
-  for (let i = 1; i <= 3; i++) {
+  const startAttempt = Math.max(1, options?.startAttempt ?? 1);
+  const settle =
+    startAttempt > 1
+      ? 1200 + (humanized ? Math.random() * 600 : 0)
+      : humanized
+        ? 400 + Math.random() * 400
+        : 0;
+  if (settle > 0) {
+    const ready = Date.now() + settle;
+    while (Date.now() < ready) {
+      signal.throwIfAborted();
+      if (searching()) return "queued";
+      if (arrived(false)) return "arrived";
+      await pause(Math.min(100, ready - Date.now()), signal);
+    }
+  }
+  let clicked = false;
+  for (let i = startAttempt; i <= 3; i++) {
     signal.throwIfAborted();
-    if (searching() || arrived()) return;
+    if (searching()) return "queued";
+    if (arrived(clicked)) return "arrived";
     const button = nextArena();
     if (button) {
-      await record("queued", previous);
+      await record("queued", previous, options?.fromFen ?? null);
+      options?.onAttempt?.(i);
       notify(`Arena ${i}/3`);
+      clicked = true;
       await clickElement(button, humanized, signal);
     }
     const end = Date.now() + 3000 + (humanized ? Math.random() * 500 : 0);
     while (Date.now() < end) {
-      if (searching() || arrived()) return;
+      signal.throwIfAborted();
+      if (searching()) return "queued";
+      if (arrived(clicked)) return "arrived";
       await pause(Math.min(150, end - Date.now()), signal);
     }
   }
-  if (searching() || arrived()) return;
+  if (searching()) return "queued";
+  if (arrived(clicked)) return "arrived";
   clearQueue();
   previous = (await identify(signal).catch(() => previous)) ?? previous;
-  while (!searching() && !arrived()) {
+  while (!searching() && !arrived(clicked)) {
     signal.throwIfAborted();
     notify("Finding arena");
     const result = await service(
@@ -163,14 +218,16 @@ export async function switchArena(
     );
     const chosen = longest(result.tournaments, previous);
     signal.throwIfAborted();
-    if (searching() || arrived()) return;
+    if (searching()) return "queued";
+    if (arrived(clicked)) return "arrived";
     if (chosen) {
       await record("lobby", chosen);
       location.assign("/play/arena/" + chosen.legacyId);
-      return;
+      return "switched";
     }
     await pause(30000, signal);
   }
+  return searching() ? "queued" : "arrived";
 }
 export async function join(arena: Arena, signal: AbortSignal, humanized = true) {
   const timeout = Date.now() + 20000;
