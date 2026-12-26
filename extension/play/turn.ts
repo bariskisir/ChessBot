@@ -83,7 +83,8 @@ export async function takeTurn(ctx: Context) {
   const settings = prefs();
   const play = settings.autoPlay && live;
   const paced = settings.humanize ? humanFactor() : 1;
-  const manual = randomTarget(settings.autoPlayDelay, settings.humanize);
+  const plies = (game.moveNumber() - 1) * 2 + (game.turn() === "w" ? 0 : 1);
+  const manual = randomTarget(settings.autoPlayDelay, settings.humanize, Math.random, plies / 40);
   const target = () => {
     const info = clock(),
       elapsed = Date.now() - since;
@@ -119,7 +120,7 @@ export async function takeTurn(ctx: Context) {
       mark(snapshot, move.lan, risk);
       return;
     }
-    if (attempt === 0 && !firstTurn(fen)) {
+    if (attempt === 0 && (!firstTurn(fen) || !prefs().dynamicDelay)) {
       let wait = target().delay;
       while (wait > 0) {
         render({ notice: (wait / 1000).toFixed(1) + "s" });

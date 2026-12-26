@@ -40,7 +40,7 @@ test("Only local engines and finite stepped settings are accepted", () => {
   });
   assert.deepEqual(
     [p.depth, p.lines, p.autoPlayDelay, p.mistakeProbability, p.mistakeKeep, p.autoPlay],
-    [30, 1, 200, 25, 1.5, true],
+    [30, 1, 0, 25, 1.5, true],
   );
   assert.deepEqual(p.panelPos, { top: "10px", left: "10px" });
 });
@@ -174,7 +174,10 @@ test("Humanized pacing stays bounded while varying delay and pace", () => {
   for (let i = 0; i < 64; i++) {
     const target = randomTarget(2500, true, random);
     assert.ok(target >= 350 && target <= 2500);
+    const early = randomTarget(120000, true, random, 0);
+    assert.ok(early >= 400 && early <= 500);
   }
+  assert.ok(randomTarget(120000, true, random, 1) > 1000);
 });
 test("Stop interrupts pending delay immediately", async () => {
   const controller = new AbortController();

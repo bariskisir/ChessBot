@@ -37,10 +37,11 @@ export const DEFAULT_SETTINGS: Settings = {
   panelPos: { top: "10px", right: "10px" },
 };
 
+export const delayChoices = [0, 2500, 5000, 10000, 30000, 60000, 120000] as const;
+
 export const limits = {
   depth: [1, 30, 1],
   lines: [1, 10, 1],
-  autoPlayDelay: [0, 10000, 100],
   mistakeProbability: [0, 100, 5],
   mistakeKeep: [0, 5, 0.5],
 } as const;
@@ -64,6 +65,7 @@ export function normalizeSettings(raw: unknown): Settings {
     const [min, max, step] = limits[key];
     return Math.max(min, Math.min(max, Math.round(value / step) * step));
   };
+  const delay = source.autoPlayDelay;
   const pos = source.panelPos;
   return {
     engine: getEngine(source.engine).id,
@@ -73,7 +75,13 @@ export function normalizeSettings(raw: unknown): Settings {
     },
     depth: range("depth"),
     lines: range("lines"),
-    autoPlayDelay: range("autoPlayDelay"),
+    autoPlayDelay:
+      typeof delay === "number" && Number.isFinite(delay)
+        ? delayChoices.reduce(
+            (best, option) => (Math.abs(option - delay) < Math.abs(best - delay) ? option : best),
+            delayChoices[0],
+          )
+        : DEFAULT_SETTINGS.autoPlayDelay,
     mistakeProbability: range("mistakeProbability"),
     mistakeKeep: range("mistakeKeep"),
     humanize: toggle("humanize"),
