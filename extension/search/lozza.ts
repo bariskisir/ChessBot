@@ -55,7 +55,7 @@ function adapt(s: string) {
 function pass(go: string, rank: number) {
   let best = "",
     scored = false,
-    score = "";
+    score = "score cp 0";
   capture = (raw) => {
     const line = adapt(raw);
     if (line.startsWith("bestmove ")) best = line.split(/\s+/)[1] ?? "";
@@ -66,28 +66,32 @@ function pass(go: string, rank: number) {
     } else if (line.startsWith("info ")) emit(line);
   };
   try {
-    if (rank > 1) command("ucinewgame");
-    command("position fen " + fen);
     command(go);
   } finally {
     capture = undefined;
   }
-  if (best && !scored && score) emit(`info multipv ${rank} depth 1 ${score} pv ${best}`);
+  if (!scored && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best))
+    emit(`info multipv ${rank} depth 1 ${score} pv ${best}`);
   return best;
 }
 
 function run(go: string) {
   const legal = new Chess(fen).moves({ verbose: true });
   const choices = new Set(legal.map((m) => m.lan));
-  const time = Number(/movetime (\d+)/.exec(go)?.[1]);
-  const end = Date.now() + time;
+  const time = Number(/movetime (\d+)/.exec(go)?.[1] ?? 0);
+  const end = time ? Date.now() + time : Infinity;
   const count = Math.min(requested, choices.size);
   unavailable.clear();
   for (let rank = 1; rank <= count; rank++) {
+    if (rank > 1) {
+      if (Date.now() >= end) break;
+      command("ucinewgame");
+    }
+    command("position fen " + fen);
     const remaining = end - Date.now();
     if (rank > 1 && remaining <= 0) break;
     const quota = Math.max(1, Math.floor(remaining / (count - rank + 1)));
-    const move = pass(go.replace(/movetime \d+/, "movetime " + quota), rank);
+    const move = pass(time ? go.replace(/movetime \d+/, "movetime " + quota) : go, rank);
     if (!choices.delete(move)) break;
     unavailable.add(move);
   }

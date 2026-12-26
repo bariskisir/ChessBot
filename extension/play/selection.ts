@@ -21,9 +21,10 @@ export async function select(
   fen: string,
   p: Settings,
   parent: AbortSignal,
-  until: number | undefined,
+  deadline: (() => number | undefined) | undefined,
   publish: (line: Variation) => void,
 ): Promise<Choice> {
+  parent.throwIfAborted();
   const game = new Chess(fen),
     sign = game.turn() === "w" ? 1 : -1;
   const legal = game.moves({ verbose: true });
@@ -34,9 +35,13 @@ export async function select(
   let selected = rescue;
   const local = new AbortController();
   const signal = AbortSignal.any([parent, local.signal]);
-  const searchEnd = until === undefined ? undefined : Math.max(Date.now(), until - 150);
+  let until = deadline?.();
+  const searchEnd = () => {
+    until = deadline?.() ?? until;
+    return until === undefined ? undefined : Math.max(Date.now() + 1, until - 100);
+  };
   const verify = { ...p, depth: Math.max(15, p.depth), lines: 1, engine: evaluator };
-  const inspect = async (position: string, end = searchEnd) =>
+  const inspect = async (position: string, end = searchEnd()) =>
     (await query(position, verify, signal, end)).variations[0];
   const check = async (move: Move) => {
     const next = new Chess(move.after);
@@ -47,21 +52,20 @@ export async function select(
     return power(line, sign);
   };
   const calculate = async (): Promise<Choice> => {
-    const early =
-      until === undefined
-        ? p.engine !== evaluator || p.depth < 15
-        : (searchEnd ?? 0) - Date.now() >= 1000;
+    const limit = searchEnd();
     let score: Variation | undefined;
-    if (early) {
+    if (limit !== undefined || p.engine !== evaluator || p.depth < 15) {
+      const now = Date.now();
       const end =
-        searchEnd === undefined
+        limit === undefined
           ? undefined
-          : Date.now() + Math.min(1000, Math.max(1, Math.floor((searchEnd - Date.now()) / 4)));
+          : now + Math.min(1000, Math.max(1, Math.floor((limit - now) / 4)));
       score = await inspect(fen, end);
+      signal.throwIfAborted();
       if (score) publish(score);
     }
     if (p.averageMove && instant) return { move: instant, risk: false };
-    const result = await query(fen, { ...p, lines: p.averageMove ? p.lines : 1 }, signal, searchEnd);
+    const result = await query(fen, { ...p, lines: p.averageMove ? p.lines : 1 }, signal, searchEnd());
     const main = result.variations[0];
     if (until === undefined && legal.length > 1 && (!main || (main.depth < p.depth && main.mate === null)))
       throw Error("Depth not reached");
@@ -84,7 +88,7 @@ export async function select(
       }
     }
     if (score && power(score, sign) >= p.mistakeKeep && Math.random() * 100 < p.mistakeProbability) {
-      const alternatives = await query(fen, { ...p, depth: 3, lines: 10 }, signal, searchEnd);
+      const alternatives = await query(fen, { ...p, depth: 3, lines: 10 }, signal, searchEnd());
       let weakest = power(score, sign),
         candidate: Move | undefined;
       for (const pv of alternatives.variations) {
@@ -100,20 +104,27 @@ export async function select(
     }
     return { move: selected, risk: false };
   };
-  if (until === undefined) return calculate();
-  if (Date.now() >= until) return { move: selected, risk: false };
+  if (!deadline) return calculate();
+  if (until !== undefined && Date.now() >= until) return { move: selected, risk: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const expiry = new Promise<Choice>((resolve) => {
-      timer = setTimeout(
-        () => {
+    const expiry = new Promise<Choice>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      const check = () => {
+        until = deadline() ?? until;
+        const left = until === undefined ? Infinity : until - Date.now();
+        if (left <= 0) {
           resolve({ move: selected, risk: false });
           local.abort();
-        },
-        Math.max(0, until - Date.now()),
-      );
+          return;
+        }
+        timer = setTimeout(check, Math.min(50, left));
+      };
+      check();
     });
-    return await Promise.race([calculate(), expiry]);
+    const choice = await Promise.race([calculate(), expiry]);
+    parent.throwIfAborted();
+    return choice;
   } finally {
     clearTimeout(timer);
   }

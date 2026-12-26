@@ -104,7 +104,7 @@ export async function takeTurn(ctx: Context) {
     const delay = preferences.dynamicDelay ? plan.delay * paced : info.left < 2000 ? 0 : manual;
     return { limit, delay: Math.min(delay - elapsed - spent, info.left - 600 - spent) };
   };
-  const limit = play ? target().limit : undefined;
+  const limit = play ? () => target().limit : undefined;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt) {
       render({ notice: `Retry ${attempt}/3` });

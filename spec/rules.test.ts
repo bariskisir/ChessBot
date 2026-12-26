@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Chess, type Move } from "chess.js";
-import { normalizeSettings, DEFAULT_SETTINGS } from "../extension/preferences/schema";
+import { normalizeSettings, DEFAULT_SETTINGS, type Settings } from "../extension/preferences/schema";
 import { parseInfo, type Variation } from "../extension/search/protocol";
 import { rank, mate, power, select } from "../extension/play/selection";
 import { firstTurn, milliseconds, control, forecast } from "../extension/play/budget";
@@ -192,10 +192,11 @@ test("Prepared moves report their board animation duration", () => {
   assert.ok(Number.isFinite(animated.duration) && animated.duration > 0);
   assert.equal(instant.duration, 0);
 });
-test("Selection returns the engine move before a tight deadline expires", async () => {
+test("A short turn publishes Stockfish evaluation before Lozza chooses its move", async () => {
   const start = new Chess().fen();
   const until = Date.now() + 600;
   const deadlines: number[] = [];
+  const events: string[] = [];
   const runtime = {
     sendMessage: async (request: {
       target?: string;
@@ -205,12 +206,13 @@ test("Selection returns the engine move before a tight deadline expires", async 
     }) => {
       if (request.target === "background" && request.action === "analyze") {
         if (request.deadline !== undefined) deadlines.push(request.deadline);
+        events.push(request.settings?.engine ?? "");
         const wait = Math.max(0, (request.deadline ?? Date.now()) - Date.now()) + 10;
         await new Promise((resolve) => setTimeout(resolve, wait));
         return {
           result: {
             fen: start,
-            bestMove: "e2e4",
+            bestMove: request.settings?.engine === "stockfish-19" ? "d2d4" : "e2e4",
             variations: [
               { depth: 7, score: 0.2, mate: null, moves: ["e2e4", "e7e5"], nodes: 100 },
             ],
@@ -226,12 +228,53 @@ test("Selection returns the engine move before a tight deadline expires", async 
       start,
       { ...DEFAULT_SETTINGS, averageMove: false, mistakeProbability: 0 },
       new AbortController().signal,
-      until,
-      () => {},
+      () => until,
+      (line) => events.push(String(line.score)),
     );
     assert.equal(choice.move.san, "e4");
-    assert.equal(deadlines.length, 1);
-    assert.ok((deadlines[0] ?? Infinity) <= until - 100);
+    assert.deepEqual(events, ["stockfish-19", "0.2", "lozza-2"]);
+    assert.equal(deadlines.length, 2);
+    assert.ok(deadlines[0]! <= until - 375);
+    assert.equal(deadlines[1], until - 100);
+  } finally {
+    delete (globalThis as { chrome?: unknown }).chrome;
+  }
+});
+test("A late clock cuts off pending verification and preserves the Lozza move", { timeout: 2000 }, async () => {
+  const fen = new Chess().fen();
+  let until: number | undefined;
+  const events: string[] = [];
+  const runtime = {
+    sendMessage: async (request: { action: string; fen: string; settings: Settings }) => {
+      if (request.action === "stop") {
+        events.push("stop");
+        return { stopped: true };
+      }
+      events.push(request.settings.engine);
+      if (request.fen !== fen) {
+        until = Date.now();
+        return new Promise(() => {});
+      }
+      return {
+        result: {
+          fen,
+          bestMove: "e2e4",
+          variations: [{ depth: 15, score: 0.3, mate: null, moves: ["e2e4"], nodes: 100 }],
+        },
+      };
+    },
+  };
+  Object.assign(globalThis, { chrome: { runtime } });
+  try {
+    const choice = await select(
+      fen,
+      { ...DEFAULT_SETTINGS, engine: "lozza-5", mistakeProbability: 0 },
+      new AbortController().signal,
+      () => until,
+      (line) => events.push(String(line.score)),
+    );
+    assert.equal(choice.move.lan, "e2e4");
+    assert.deepEqual(events, ["stockfish-19", "0.3", "lozza-5", "stockfish-19", "stop"]);
   } finally {
     delete (globalThis as { chrome?: unknown }).chrome;
   }
