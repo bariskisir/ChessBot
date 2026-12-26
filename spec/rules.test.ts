@@ -279,6 +279,146 @@ test("A late clock cuts off pending verification and preserves the Lozza move", 
     delete (globalThis as { chrome?: unknown }).chrome;
   }
 });
+test("Mistake picks the weakest verified move at or above Keep Eval and rejects deeper blunders", async () => {
+  const fen = "7k/5p2/6p1/8/8/6P1/5P2/6K1 w - - 0 1";
+  const moves = new Map(new Chess(fen).moves({ verbose: true }).map((m) => [m.after, m.lan]));
+  const shallow: Record<string, number> = { g1h2: 2.2, g1g2: 2.8, g1f1: 4.1, g3g4: 4.95 };
+  const deep: Record<string, number> = { g1h2: 1.1, g1g2: 2.3, g1f1: 4.0, g3g4: 4.95 };
+  const runtime = {
+    sendMessage: async (request: { action: string; fen: string; settings: Settings }) => {
+      if (request.action === "stop") return { stopped: true };
+      if (request.fen === fen) {
+        return {
+          result: {
+            fen,
+            bestMove: "g1h1",
+            variations: [{ depth: request.settings.depth, score: 5.0, mate: null, moves: ["g1h1"], nodes: 100 }],
+          },
+        };
+      }
+      const lan = moves.get(request.fen) ?? "";
+      const value = request.settings.depth <= 4 ? (shallow[lan] ?? -1) : (deep[lan] ?? -1);
+      return {
+        result: {
+          fen: request.fen,
+          bestMove: "h8g7",
+          variations: [{ depth: request.settings.depth, score: value, mate: null, moves: ["h8g7"], nodes: 100 }],
+        },
+      };
+    },
+  };
+  Object.assign(globalThis, { chrome: { runtime } });
+  try {
+    const choice = await select(
+      fen,
+      { ...DEFAULT_SETTINGS, mistakeProbability: 100, mistakeKeep: 2 },
+      new AbortController().signal,
+      undefined,
+      () => {},
+    );
+    assert.equal(choice.risk, true);
+    assert.equal(choice.move.lan, "g1g2");
+  } finally {
+    delete (globalThis as { chrome?: unknown }).chrome;
+  }
+});
+test("Mistake refuses to play when no verified alternative stays at or above Keep Eval", async () => {
+  const fen = "7k/5p2/6p1/8/8/6P1/5P2/6K1 w - - 0 1";
+  const moves = new Map(new Chess(fen).moves({ verbose: true }).map((m) => [m.after, m.lan]));
+  const runtime = {
+    sendMessage: async (request: { action: string; fen: string; settings: Settings }) => {
+      if (request.action === "stop") return { stopped: true };
+      if (request.fen === fen) {
+        return {
+          result: {
+            fen,
+            bestMove: "g1h1",
+            variations: [{ depth: request.settings.depth, score: 5.0, mate: null, moves: ["g1h1"], nodes: 100 }],
+          },
+        };
+      }
+      const lan = moves.get(request.fen) ?? "";
+      const value = request.settings.depth <= 4 && lan === "g1g2" ? 2.4 : 1.7;
+      return {
+        result: {
+          fen: request.fen,
+          bestMove: "h8g7",
+          variations: [{ depth: request.settings.depth, score: value, mate: null, moves: ["h8g7"], nodes: 100 }],
+        },
+      };
+    },
+  };
+  Object.assign(globalThis, { chrome: { runtime } });
+  try {
+    const choice = await select(
+      fen,
+      { ...DEFAULT_SETTINGS, mistakeProbability: 100, mistakeKeep: 2 },
+      new AbortController().signal,
+      undefined,
+      () => {},
+    );
+    assert.equal(choice.risk, false);
+    assert.equal(choice.move.lan, "g1h1");
+  } finally {
+    delete (globalThis as { chrome?: unknown }).chrome;
+  }
+});
+test("A deadline after verifying a Keep Eval mistake preserves that mistake", { timeout: 2000 }, async () => {
+  const fen = "7k/5p2/6p1/8/8/6P1/5P2/6K1 w - - 0 1";
+  const moves = new Map(new Chess(fen).moves({ verbose: true }).map((m) => [m.after, m.lan]));
+  let until = Date.now() + 1500;
+  let deepChecks = 0;
+  const runtime = {
+    sendMessage: async (request: { action: string; fen: string; settings: Settings }) => {
+      if (request.action === "stop") return { stopped: true };
+      if (request.fen === fen) {
+        return {
+          result: {
+            fen,
+            bestMove: "g1h1",
+            variations: [{ depth: request.settings.depth, score: 5.0, mate: null, moves: ["g1h1"], nodes: 100 }],
+          },
+        };
+      }
+      const lan = moves.get(request.fen) ?? "";
+      if (request.settings.depth <= 4) {
+        const value = lan === "g1g2" ? 2.8 : lan === "g1f1" ? 3.0 : -1;
+        return {
+          result: {
+            fen: request.fen,
+            bestMove: "h8g7",
+            variations: [{ depth: 3, score: value, mate: null, moves: ["h8g7"], nodes: 100 }],
+          },
+        };
+      }
+      if (++deepChecks === 2) {
+        until = Date.now();
+        return new Promise(() => {});
+      }
+      return {
+        result: {
+          fen: request.fen,
+          bestMove: "h8g7",
+          variations: [{ depth: 15, score: 2.8, mate: null, moves: ["h8g7"], nodes: 100 }],
+        },
+      };
+    },
+  };
+  Object.assign(globalThis, { chrome: { runtime } });
+  try {
+    const choice = await select(
+      fen,
+      { ...DEFAULT_SETTINGS, mistakeProbability: 100, mistakeKeep: 2 },
+      new AbortController().signal,
+      () => until,
+      () => {},
+    );
+    assert.equal(choice.risk, true);
+    assert.equal(choice.move.lan, "g1g2");
+  } finally {
+    delete (globalThis as { chrome?: unknown }).chrome;
+  }
+});
 test("Stop interrupts pending delay immediately", async () => {
   const controller = new AbortController();
   const request = pause(20000, controller.signal);

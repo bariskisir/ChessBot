@@ -7,6 +7,7 @@ export class Channel {
   private fail?: (err: Error) => void;
   private ready = false;
   private closed = false;
+  private lines = 0;
   constructor(readonly id: EngineId) {
     this.worker = new Worker(engines[id].url);
     this.worker.onmessage = (event) => {
@@ -38,6 +39,7 @@ export class Channel {
       const stop = () => {
         if (this.id.startsWith("lozza")) this.close();
         else {
+          this.lines = 0;
           arm(2000);
           this.worker.postMessage("stop");
         }
@@ -77,7 +79,10 @@ export class Channel {
     }
     signal.throwIfAborted();
     const { settings, fen, deadline } = job;
-    await this.exchange(["setoption name MultiPV value " + settings.lines, "isready"], "readyok", 20000);
+    if (this.lines !== settings.lines) {
+      await this.exchange(["setoption name MultiPV value " + settings.lines, "isready"], "readyok", 20000);
+      this.lines = settings.lines;
+    }
     signal.throwIfAborted();
     const limit = deadline === undefined ? "" : " movetime " + Math.max(1, Math.floor(deadline - Date.now()));
     const variations: Variation[] = [];
