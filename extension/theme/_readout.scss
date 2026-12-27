@@ -1,0 +1,145 @@
+.moves {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 60px;
+  align-items: center;
+  height: 24px;
+  margin: 6px 0;
+  color: var(--soft);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.move {
+  display: grid;
+  place-items: center;
+  font:
+    600 20px/1 Consolas,
+    monospace;
+  color: var(--accent);
+  [data-length="5"] {
+    font-size: 18px;
+  }
+  [data-length="6"] {
+    font-size: 15px;
+  }
+  [data-length="7"] {
+    font-size: 13px;
+  }
+}
+.history {
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  font:
+    12px/24px Consolas,
+    monospace;
+  span {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 50%;
+    text-align: center;
+    color: #c1c9cc;
+    &:nth-last-child(2) {
+      color: #a2acb1;
+      transform: translateX(-100%);
+    }
+    &[data-length="6"] {
+      font-size: 10px;
+    }
+    &[data-length="7"] {
+      font-size: 9px;
+    }
+  }
+}
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.score {
+  border: 1px solid #52595e;
+  border-radius: 3px;
+  overflow: hidden;
+  height: 16px;
+  position: relative;
+  display: flex;
+  .white {
+    background: #fff;
+    width: var(--bot-white);
+  }
+  .black {
+    background: #000;
+    flex: 1;
+  }
+  &[data-side="b"] {
+    flex-direction: row-reverse;
+  }
+  b {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    inset: 0 auto 0 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #fff;
+    mix-blend-mode: difference;
+  }
+  b[data-end="true"] {
+    left: auto;
+    right: 5px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .history span {
+    transition:
+      transform 0.25s ease-out,
+      color 0.25s ease-out;
+    &:last-child {
+      animation: slide-in 0.25s ease-out;
+    }
+  }
+  .white {
+    transition: width 0.32s ease-out;
+  }
+  .move strong {
+    animation: arrive 0.18s ease-out;
+  }
+  .dots i {
+    animation: pulse 1.05s ease-in-out infinite;
+  }
+  .dots i:nth-child(2) {
+    animation-delay: 0.14s;
+  }
+  .dots i:nth-child(3) {
+    animation-delay: 0.28s;
+  }
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(100%) scale(1.4);
+    opacity: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(5px);
+  }
+}
+@keyframes pulse {
+  0%,
+  70%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  35% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}

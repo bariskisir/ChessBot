@@ -1,0 +1,22 @@
+[data-overlay-mark] {
+  position: absolute;
+  z-index: 4;
+  width: 12.5%;
+  height: 12.5%;
+  background: rgb(54 206 138 / 40%);
+  pointer-events: none;
+  &[data-overlay-mark="risk"] {
+    background: rgb(237 114 79 / 52%);
+  }
+  &[data-origin] {
+    opacity: 0.62;
+  }
+  @for $i from 0 to 8 {
+    &[data-col="#{$i}"] {
+      left: $i * 12.5%;
+    }
+    &[data-row="#{$i}"] {
+      top: $i * 12.5%;
+    }
+  }
+}

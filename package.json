@@ -1,17 +1,16 @@
 {
   "name": "chessbot",
-  "version": "2.11.0",
+  "version": "2.14.0",
   "private": true,
   "description": "Chess.com and Lichess analysis overlay with React, TypeScript, SCSS and local Stockfish and Lozza engines.",
   "type": "module",
   "scripts": {
-    "postinstall": "tsx scripts/prepare-vendor.ts",
-    "prebuild": "tsx scripts/prepare-vendor.ts",
-    "icons": "tsx scripts/icons.ts",
-    "build": "tsx scripts/build.ts",
-    "check": "tsc --noEmit && tsx scripts/check-comments.ts",
-    "test": "tsx --test tests/*.test.ts",
-    "test:browser": "tsx scripts/browser-test.ts"
+    "prebuild": "tsx tooling/engines.ts",
+    "icons": "tsx tooling/render-icons.ts",
+    "build": "tsx tooling/bundle.ts",
+    "check": "tsc --noEmit",
+    "test": "tsx --test spec/*.test.ts",
+    "test:browser": "tsx spec/integration.ts"
   },
   "dependencies": {
     "chess.js": "1.4.0",
@@ -21,14 +20,18 @@
     "stockfish-10": "npm:stockfish@10.0.2"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@types/chrome": "0.3.9",
-    "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
+    "@playwright/test": "1.66.1",
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
-    "sass": "^1.108.2",
-    "tsx": "^4.23.15",
-    "typescript": "6.0.3"
+    "sass": "2.3.0",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2"
+  },
+  "allowScripts": {
+    "@parcel/watcher": false,
+    "esbuild@0.28.2": true
   }
 }

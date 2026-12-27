@@ -1,0 +1,33 @@
+import type { Settings } from "./schema";
+
+export function availability(settings: Settings, lowTime = false) {
+  const playing = settings.autoPlay;
+  return {
+    autoPlay: true,
+    depth: true,
+    dynamicDelay: playing,
+    autoPlayDelay: playing && !settings.dynamicDelay,
+    humanize: playing,
+    animationSpeed: playing && settings.humanize,
+    autoNewMatch: playing,
+    autoRematch: playing,
+    averageMove: !lowTime,
+    lines: !lowTime && settings.averageMove,
+    mistakeProbability: true,
+    mistakeKeep: settings.mistakeProbability > 0,
+  };
+}
+
+export function effective(settings: Settings, lowTime = false): Settings {
+  const allowed = availability(settings, lowTime);
+  return {
+    ...settings,
+    averageMove: allowed.averageMove && settings.averageMove,
+    lines: allowed.lines ? settings.lines : 1,
+    autoPlayDelay: allowed.autoPlayDelay ? settings.autoPlayDelay : 0,
+    dynamicDelay: allowed.dynamicDelay && settings.dynamicDelay,
+    humanize: allowed.humanize && settings.humanize,
+    autoNewMatch: allowed.autoNewMatch && settings.autoNewMatch,
+    autoRematch: allowed.autoRematch && settings.autoRematch,
+  };
+}
