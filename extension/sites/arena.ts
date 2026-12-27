@@ -159,6 +159,7 @@ export async function switchArena(
   options?: {
     fromFen?: string | null;
     startAttempt?: number;
+    speed?: number;
     onAttempt?: (attempt: number) => void;
   },
 ): Promise<ArenaOutcome> {
@@ -194,7 +195,7 @@ export async function switchArena(
       options?.onAttempt?.(i);
       notify(`Arena ${i}/3`);
       clicked = true;
-      await clickElement(button, humanized, signal);
+      await clickElement(button, humanized, signal, options?.speed ?? 3);
     }
     const end = Date.now() + 3000 + (humanized ? Math.random() * 500 : 0);
     while (Date.now() < end) {
@@ -229,7 +230,7 @@ export async function switchArena(
   }
   return searching() ? "queued" : "arrived";
 }
-export async function join(arena: Arena, signal: AbortSignal, humanized = true) {
+export async function join(arena: Arena, signal: AbortSignal, humanized = true, speed = 3) {
   const timeout = Date.now() + 20000;
   let joined = false,
     tries = 0,
@@ -244,10 +245,10 @@ export async function join(arena: Arena, signal: AbortSignal, humanized = true) 
     const play = visible(".arena-footer-component button", /^next game$/i);
     if (button && !joined) {
       joined = true;
-      await clickElement(button, humanized, signal);
+      await clickElement(button, humanized, signal, speed);
     } else if (play && Date.now() >= next && tries < 3) {
       await record("queued", arena);
-      await clickElement(play, humanized, signal);
+      await clickElement(play, humanized, signal, speed);
       next = Date.now() + 3000 + (humanized ? Math.random() * 500 : 0);
       tries++;
     }

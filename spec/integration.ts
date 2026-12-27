@@ -131,10 +131,10 @@ try {
   await expect(ui(page, "Engine")).toBeHidden();
   await settings(page);
   await expect(arrow.locator("svg")).toHaveCSS("transform", "matrix(-1, 0, 0, -1, 0, 0)");
-  await expect.poll(async () => (await panel.boundingBox())!.height).toBeGreaterThan(390);
+  await expect.poll(async () => (await panel.boundingBox())!.height).toBeGreaterThan(420);
   const expanded = await panel.boundingBox();
   expect(expanded!.width).toBe(compact!.width);
-  expect(expanded!.height).toBeLessThanOrEqual(394);
+  expect(expanded!.height).toBeLessThanOrEqual(436);
   expect(
     await page.locator("#options").evaluate(
       (node) =>
@@ -142,15 +142,37 @@ try {
         Array.from(node.querySelectorAll(".pair, label")).every((el) => el.scrollWidth <= el.clientWidth),
     ),
   ).toBe(true);
-  for (const [left, right] of [
-    ["Auto Play", "Humanize"],
-    ["Auto New Match", "Auto Rematch"],
-  ] as const) {
-    const first = await ui(page, left).boundingBox();
-    const second = await ui(page, right).boundingBox();
-    expect(first!.y).toBe(second!.y);
-    expect(first!.x).toBeLessThan(second!.x);
-  }
+  const autoPlayBox = await ui(page, "Auto Play").boundingBox();
+  const autoNewMatchBox = await ui(page, "Auto New Match").boundingBox();
+  const autoRematchBox = await ui(page, "Auto Rematch").boundingBox();
+  const dynamicDelayBox = await ui(page, "Dynamic Delay").boundingBox();
+  const randomDelayBox = await ui(page, "Random Delay").boundingBox();
+  const humanizeBox = await ui(page, "Humanize").boundingBox();
+  const speedBox = await ui(page, "Animation Speed").boundingBox();
+  expect(autoPlayBox!.y).toBeLessThan(autoNewMatchBox!.y);
+  expect(autoNewMatchBox!.y).toBe(autoRematchBox!.y);
+  expect(autoNewMatchBox!.x).toBeLessThan(autoRematchBox!.x);
+  expect(autoNewMatchBox!.y).toBeLessThan(dynamicDelayBox!.y);
+  expect(dynamicDelayBox!.x).toBeLessThan(randomDelayBox!.x);
+  expect(dynamicDelayBox!.y).toBeLessThan(humanizeBox!.y);
+  expect(humanizeBox!.x).toBeLessThan(speedBox!.x);
+  await expect(ui(page, "Animation Speed")).toHaveValue("3");
+  await ui(page, "Animation Speed").press("End");
+  await expect(ui(page, "Animation Speed")).toHaveValue("10");
+  expect(
+    await page.locator("#options").evaluate(
+      (node) =>
+        node.scrollWidth <= node.clientWidth &&
+        Array.from(node.querySelectorAll(".pair, label")).every(
+          (el) => el.scrollWidth <= el.clientWidth,
+        ),
+    ),
+  ).toBe(true);
+  await ui(page, "Animation Speed").press("Home");
+  await expect(ui(page, "Animation Speed")).toHaveValue("1");
+  await ui(page, "Animation Speed").press("ArrowRight");
+  await ui(page, "Animation Speed").press("ArrowRight");
+  await expect(ui(page, "Animation Speed")).toHaveValue("3");
   expect((await ui(page, "Engine").boundingBox())!.width).toBe(expanded!.width - 22);
   await arrow.focus();
   await page.keyboard.press("Tab");
@@ -189,12 +211,14 @@ try {
   await ui(page, "Engine").selectOption("lozza-2");
   await expect(ui(page, "Auto New Match")).toBeChecked();
   await ui(page, "Humanize").uncheck();
+  await expect(ui(page, "Animation Speed")).toHaveCount(0);
   await ui(page, "Auto Play").uncheck();
   await ui(page, "Average Move").uncheck();
   await page.reload();
   await expect(named(page, "Start")).toBeEnabled();
   await settings(page);
   await expect(ui(page, "Humanize")).not.toBeChecked();
+  await expect(ui(page, "Animation Speed")).toHaveCount(0);
   await expect(ui(page, "Auto Play")).not.toBeChecked();
   for (const name of [
     "Dynamic Delay",
@@ -232,6 +256,10 @@ try {
   await ui(page, "Random Delay").press("ArrowRight");
   await expect(ui(page, "Random Delay")).toHaveValue("2");
   await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("2.5s");
+  await ui(page, "Humanize").check();
+  await expect(ui(page, "Animation Speed")).toHaveValue("3");
+  await ui(page, "Humanize").uncheck();
+  await expect(ui(page, "Animation Speed")).toHaveCount(0);
   await ui(page, "Dynamic Delay").check();
   await ui(page, "Auto Play").uncheck();
   await page.keyboard.press("Escape");
@@ -603,8 +631,8 @@ try {
     bounds && bounds.x >= 0 && bounds.x + bounds.width <= 345 && bounds.height + bounds.y <= 340,
   ).toBeTruthy();
   await page.setViewportSize({ width: 224, height: 340 });
-  await ui(page, "Auto Rematch").scrollIntoViewIfNeeded();
-  await expect(ui(page, "Auto Rematch")).toBeInViewport();
+  await ui(page, "Humanize").scrollIntoViewIfNeeded();
+  await expect(ui(page, "Humanize")).toBeInViewport();
   expect(await page.locator("#options").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(failures).toEqual([]);
   console.log("Passed compact layout");

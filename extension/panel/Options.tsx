@@ -14,6 +14,7 @@ export function Options({ value, change, lowTime }: Controls) {
       return lowTime ? "Best Move is active for this match" : "Enable Average Move";
     if (key === "mistakeKeep") return "Set Mistake above 0%";
     if (key === "autoPlayDelay" && value.autoPlay) return "Turn off Dynamic Delay";
+    if (key === "animationSpeed" && value.autoPlay) return "Enable Humanize";
     return "Enable Auto Play";
   };
   const toggle = (key: ToggleKey, label: string) => (
@@ -99,17 +100,18 @@ export function Options({ value, change, lowTime }: Controls) {
         </div>
       </section>
       <section aria-label="Play settings">
+        {toggle("autoPlay", "Auto Play")}
         <div className="pair">
-          {toggle("autoPlay", "Auto Play")}
-          {toggle("humanize", "Humanize")}
+          {toggle("autoNewMatch", "Auto New Match")}
+          {toggle("autoRematch", "Auto Rematch")}
         </div>
         <div className="pair">
           {toggle("dynamicDelay", "Dynamic Delay")}
           {delay}
         </div>
         <div className="pair">
-          {toggle("autoNewMatch", "Auto New Match")}
-          {toggle("autoRematch", "Auto Rematch")}
+          {toggle("humanize", "Humanize")}
+          {allowed.animationSpeed && slider("animationSpeed", "Animation Speed")}
         </div>
       </section>
     </>

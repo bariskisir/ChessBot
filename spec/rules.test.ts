@@ -10,7 +10,7 @@ import { grid } from "../extension/sites/surface";
 import { longest } from "../extension/sites/arena";
 import { pause } from "../extension/platform/messages";
 import { humanFactor, randomTarget } from "../extension/play/humanize";
-import { prepareGesture } from "../extension/sites/gesture";
+import { animationScale, prepareGesture } from "../extension/sites/gesture";
 import type { Surface } from "../extension/sites/surface";
 
 test("A missing preference set enables Humanize and preserves the playing defaults", () => {
@@ -21,8 +21,8 @@ test("A missing preference set enables Humanize and preserves the playing defaul
     [true, true, true, true, true, false],
   );
   assert.deepEqual(
-    [p.engine, p.depth, p.lines, p.mistakeProbability, p.mistakeKeep, p.autoPlayDelay],
-    ["lozza-2", 7, 10, 25, 2, 2500],
+    [p.engine, p.depth, p.lines, p.animationSpeed, p.mistakeProbability, p.mistakeKeep, p.autoPlayDelay],
+    ["lozza-2", 7, 10, 3, 25, 2, 2500],
   );
   assert.equal(normalizeSettings({ animateMoves: false }).humanize, true);
   assert.equal(normalizeSettings({ humanize: false }).humanize, false);
@@ -34,6 +34,7 @@ test("Only local engines and finite stepped settings are accepted", () => {
   const p = normalizeSettings({
     depth: 99,
     lines: -18,
+    animationSpeed: 99,
     autoPlayDelay: 151,
     mistakeProbability: Infinity,
     mistakeKeep: 1.28,
@@ -41,9 +42,11 @@ test("Only local engines and finite stepped settings are accepted", () => {
     panelPos: { top: "url(test)", left: "-40px" },
   });
   assert.deepEqual(
-    [p.depth, p.lines, p.autoPlayDelay, p.mistakeProbability, p.mistakeKeep, p.autoPlay],
-    [30, 1, 0, 25, 1.5, true],
+    [p.depth, p.lines, p.animationSpeed, p.autoPlayDelay, p.mistakeProbability, p.mistakeKeep, p.autoPlay],
+    [30, 1, 10, 0, 25, 1.5, true],
   );
+  assert.equal(normalizeSettings({ animationSpeed: 0 }).animationSpeed, 1);
+  assert.equal(normalizeSettings({ animationSpeed: 6.4 }).animationSpeed, 6);
   assert.deepEqual(p.panelPos, { top: "10px", left: "10px" });
 });
 test("Scores use White's perspective for either side, including mates", () => {
@@ -181,7 +184,7 @@ test("Humanized pacing stays bounded while varying delay and pace", () => {
   }
   assert.ok(randomTarget(120000, true, random, 1) > 1000);
 });
-test("Prepared moves report their board animation duration", () => {
+test("Prepared moves report their board animation duration and respect animation speed", () => {
   const area = {
     board: { getBoundingClientRect: () => ({ x: 0, y: 0, width: 640, height: 640 }) },
     flipped: false,
@@ -191,6 +194,19 @@ test("Prepared moves report their board animation duration", () => {
   const instant = prepareGesture(area, move, false, false);
   assert.ok(Number.isFinite(animated.duration) && animated.duration > 0);
   assert.equal(instant.duration, 0);
+  assert.equal(animationScale(3), 1);
+  assert.ok(animationScale(1) > animationScale(3));
+  assert.ok(animationScale(3) > animationScale(10));
+  assert.ok(animationScale(10) > 0);
+  const average = (speed: number) =>
+    Array.from({ length: 24 }, () => prepareGesture(area, move, true, false, speed).duration).reduce(
+      (sum, value) => sum + value,
+      0,
+    ) / 24;
+  const slow = average(1);
+  const normal = average(3);
+  const fast = average(10);
+  assert.ok(slow > normal && normal > fast && fast > 0);
 });
 test("A short turn publishes Stockfish evaluation before Lozza chooses its move", async () => {
   const start = new Chess().fen();

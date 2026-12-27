@@ -38,7 +38,7 @@ select {
 .dock {
   --width: min(242px, 100vw);
   --closed: 128px;
-  --extra: 266px;
+  --extra: 308px;
   position: fixed;
   z-index: 2147483647;
   width: var(--width);

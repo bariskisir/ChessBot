@@ -16,6 +16,7 @@ export interface Settings {
   autoRematch: boolean;
   averageMove: boolean;
   humanize: boolean;
+  animationSpeed: number;
   mistakeProbability: number;
   mistakeKeep: number;
   panelPos: PanelPosition;
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoRematch: false,
   averageMove: true,
   humanize: true,
+  animationSpeed: 3,
   mistakeProbability: 25,
   mistakeKeep: 2,
   panelPos: { top: "10px", right: "10px" },
@@ -42,6 +44,7 @@ export const delayChoices = [0, 1000, 2500, 5000, 10000, 30000, 60000, 120000] a
 export const limits = {
   depth: [1, 30, 1],
   lines: [1, 10, 1],
+  animationSpeed: [1, 10, 1],
   mistakeProbability: [0, 100, 5],
   mistakeKeep: [0, 5, 0.5],
 } as const;
@@ -85,6 +88,7 @@ export function normalizeSettings(raw: unknown): Settings {
     mistakeProbability: range("mistakeProbability"),
     mistakeKeep: range("mistakeKeep"),
     humanize: toggle("humanize"),
+    animationSpeed: range("animationSpeed"),
     autoPlay: toggle("autoPlay"),
     averageMove: toggle("averageMove"),
     autoRematch: toggle("autoRematch"),

@@ -227,7 +227,7 @@ export class Session {
       this.set({ notice: "Joining…" });
       this.run(async (signal) => {
         try {
-          await join(pending.arena!, signal, p.humanize);
+          await join(pending.arena!, signal, p.humanize, p.animationSpeed);
         } catch (e) {
           if (!signal.aborted) forget();
           throw e;
@@ -301,6 +301,7 @@ export class Session {
             {
               fromFen,
               startAttempt,
+              speed: p.animationSpeed,
               onAttempt: (attempt) => {
                 this.arenaAttempts = attempt;
               },
@@ -333,7 +334,8 @@ export class Session {
       this.handled.add(button);
       this.run(async (signal) => {
         this.set({ notice: "Promoting…" });
-        await choosePiece(button, signal, this.settings().humanize);
+        const current = this.settings();
+        await choosePiece(button, signal, current.humanize, false, current.animationSpeed);
         await pause(300, signal);
       }, true);
       return;

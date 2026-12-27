@@ -8,6 +8,7 @@ export function availability(settings: Settings, lowTime = false) {
     dynamicDelay: playing,
     autoPlayDelay: playing && !settings.dynamicDelay,
     humanize: playing,
+    animationSpeed: playing && settings.humanize,
     autoNewMatch: playing,
     autoRematch: playing,
     averageMove: !lowTime,

@@ -3,7 +3,7 @@ import { message, pause } from "../platform/messages";
 import type { Settings } from "../preferences/schema";
 import type { Snapshot } from "../sites/reader";
 import { mark } from "../sites/surface";
-import { promotion, prepareGesture, choosePiece, type GesturePlan } from "../sites/gesture";
+import { animationScale, promotion, prepareGesture, choosePiece, type GesturePlan } from "../sites/gesture";
 import { forecast, firstTurn, type Clock } from "./budget";
 import { humanFactor, randomTarget } from "./humanize";
 import { select } from "./selection";
@@ -48,7 +48,8 @@ async function confirm(ctx: Context, move: Move, planned: GesturePlan, quick: bo
         if (button) {
           cutoff = deadline;
           if (nextClick <= Date.now()) {
-            await choosePiece(button, scope, ctx.prefs().humanize, quick);
+            const currentPrefs = ctx.prefs();
+            await choosePiece(button, scope, currentPrefs.humanize, quick, currentPrefs.animationSpeed);
             nextClick = Date.now() + 400;
           }
           await pause(40, signal);
@@ -88,7 +89,9 @@ export async function takeTurn(ctx: Context) {
     const info = clock(),
       elapsed = Date.now() - since;
     const preferences = prefs();
-    const reserve = preferences.humanize ? 480 : 40;
+    const reserve = preferences.humanize
+      ? Math.round(480 * Math.min(1.5, animationScale(preferences.animationSpeed)))
+      : 40;
     const spent = board ?? reserve;
     if (!info) {
       if (preferences.dynamicDelay) return { limit: undefined, delay: 0 };
@@ -122,7 +125,13 @@ export async function takeTurn(ctx: Context) {
     }
     const preferences = prefs();
     const quick = preferences.humanize && (clock()?.left ?? 10000) < 3000;
-    const planned = prepareGesture(snapshot, move, preferences.humanize, quick);
+    const planned = prepareGesture(
+      snapshot,
+      move,
+      preferences.humanize,
+      quick,
+      preferences.animationSpeed,
+    );
     if (attempt === 0 && (!firstTurn(fen) || !preferences.dynamicDelay)) {
       let wait = target(planned.duration).delay;
       while (wait > 0) {

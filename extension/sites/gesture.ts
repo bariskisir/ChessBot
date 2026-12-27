@@ -22,6 +22,10 @@ function jitter(amount: number) {
   return random(-amount, amount);
 }
 
+export function animationScale(speed = 3) {
+  return Math.pow(1.35, 3 - clamp(speed, 1, 10));
+}
+
 function squarePoint(area: Surface, square: string): Point {
   const frame = area.board.getBoundingClientRect();
   const { row, col } = grid(square, area.flipped);
@@ -57,12 +61,16 @@ function curvePoint(from: Point, to: Point, t: number, bend: number): Point {
   };
 }
 
-function hoverPath(to: Point, animated: boolean, quick: boolean) {
+function hoverPath(to: Point, animated: boolean, quick: boolean, speed = 3) {
   if (!animated) return { points: [{ x: to.x, y: to.y, wait: 0 }] as PointerPoint[], press: 0 };
+  const scale = quick ? Math.min(1, animationScale(speed)) : animationScale(speed);
+  const stepScale = Math.min(1, Math.sqrt(scale));
   const from = cursor ?? { x: to.x + random(-120, 120), y: to.y + random(-120, 120) };
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  const steps = clamp(Math.round(distance / (quick ? 70 : 45)), 3, quick ? 6 : 12);
-  const duration = clamp(distance * (quick ? 0.35 : 0.65), quick ? 45 : 90, quick ? 140 : 240);
+  const minSteps = scale < 1 ? 2 : 3;
+  const maxSteps = Math.max(minSteps, Math.round((quick ? 6 : 12) * stepScale));
+  const steps = clamp(Math.round((distance / (quick ? 70 : 45)) * stepScale), minSteps, maxSteps);
+  const duration = clamp(distance * (quick ? 0.35 : 0.65), quick ? 45 : 90, quick ? 140 : 240) * scale;
   const bend = random(-0.14, 0.14) * distance;
   const base = duration / steps;
   const points: PointerPoint[] = [];
@@ -73,22 +81,27 @@ function hoverPath(to: Point, animated: boolean, quick: boolean) {
       x: last ? to.x : point.x + jitter(0.7),
       y: last ? to.y : point.y + jitter(0.7),
       wait: last
-        ? Math.round(random(quick ? 18 : 35, quick ? 55 : 105))
-        : Math.max(1, Math.round(base * random(0.75, 1.3))),
+        ? clamp(Math.round(random(quick ? 18 : 35, quick ? 55 : 105) * scale), 1, 500)
+        : clamp(Math.round(base * random(0.75, 1.3)), 1, 500),
     });
   }
   return { points, press: points.length - 1 };
 }
 
-function dragPath(from: Point, to: Point, animated: boolean, quick: boolean) {
+function dragPath(from: Point, to: Point, animated: boolean, quick: boolean, speed = 3) {
   if (!animated) return [{ x: to.x, y: to.y, wait: 0 }] as PointerPoint[];
+  const scale = quick ? Math.min(1, animationScale(speed)) : animationScale(speed);
+  const stepScale = Math.min(1, Math.sqrt(scale));
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  const steps = clamp(Math.round(distance / (quick ? 30 : 20)), quick ? 5 : 9, quick ? 12 : 22);
-  const duration = clamp(
-    distance * (quick ? 0.5 : 0.92) + random(quick ? 40 : 80, quick ? 90 : 190),
-    quick ? 110 : 190,
-    quick ? 230 : 520,
-  );
+  const minSteps = quick ? (scale < 1 ? 3 : 5) : scale < 1 ? 4 : 9;
+  const maxSteps = Math.max(minSteps, Math.round((quick ? 12 : 22) * stepScale));
+  const steps = clamp(Math.round((distance / (quick ? 30 : 20)) * stepScale), minSteps, maxSteps);
+  const duration =
+    clamp(
+      distance * (quick ? 0.5 : 0.92) + random(quick ? 40 : 80, quick ? 90 : 190),
+      quick ? 110 : 190,
+      quick ? 230 : 520,
+    ) * scale;
   const bend = random(-1, 1) * distance * random(0.06, 0.18);
   const base = duration / steps;
   const pauseAt = Math.random() < 0.24 ? Math.floor(random(1, steps)) : -1;
@@ -97,12 +110,12 @@ function dragPath(from: Point, to: Point, animated: boolean, quick: boolean) {
     const point = curvePoint(from, to, i / steps, bend);
     const last = i === steps;
     let wait = Math.max(1, Math.round(base * random(0.7, 1.35)));
-    if (i === pauseAt) wait += Math.round(random(20, 60));
-    if (last) wait = Math.round(random(quick ? 8 : 15, quick ? 25 : 45));
+    if (i === pauseAt) wait += Math.round(random(20, 60) * scale);
+    if (last) wait = Math.max(1, Math.round(random(quick ? 8 : 15, quick ? 25 : 45) * scale));
     points.push({
       x: last ? to.x : point.x + jitter(quick ? 0.4 : 0.8),
       y: last ? to.y : point.y + jitter(quick ? 0.4 : 0.8),
-      wait,
+      wait: Math.min(500, wait),
     });
   }
   return points;
@@ -114,16 +127,18 @@ function buildPath(
   quick: boolean,
   kind: "drag" | "click",
   dragTo?: Point,
+  speed = 3,
 ): Drag {
-  const hover = hoverPath(to, animated, quick);
+  const hover = hoverPath(to, animated, quick, speed);
   const points = [...hover.points];
-  if (kind === "drag" && dragTo) points.push(...dragPath(to, dragTo, animated, quick));
+  if (kind === "drag" && dragTo) points.push(...dragPath(to, dragTo, animated, quick, speed));
+  const scale = quick ? Math.min(1, animationScale(speed)) : animationScale(speed);
   return {
     target: "pointer",
     token: crypto.randomUUID(),
     kind,
     press: hover.press,
-    hold: animated ? Math.round(random(quick ? 18 : 40, quick ? 45 : 110)) : 0,
+    hold: animated ? clamp(Math.round(random(quick ? 18 : 40, quick ? 45 : 110) * scale), 1, 500) : 0,
     points,
   };
 }
@@ -152,10 +167,11 @@ export function prepareGesture(
   move: Move,
   animated: boolean,
   quick = false,
+  speed = 3,
 ): GesturePlan {
   const from = squarePoint(area, move.from);
   const to = squarePoint(area, move.to);
-  const payload = buildPath(from, animated, quick, "drag", to);
+  const payload = buildPath(from, animated, quick, "drag", to, speed);
   const duration =
     (payload.hold ?? 0) + payload.points.reduce((total, point) => total + (point.wait ?? 0), 0);
   return {
@@ -173,8 +189,9 @@ export async function gesture(
   animated: boolean,
   signal: AbortSignal,
   quick = false,
+  speed = 3,
 ) {
-  await prepareGesture(area, move, animated, quick).play(signal);
+  await prepareGesture(area, move, animated, quick, speed).play(signal);
 }
 
 export function promotion(area: Surface, kind = "q") {
@@ -192,9 +209,10 @@ export async function choosePiece(
   signal: AbortSignal,
   animated = true,
   quick = false,
+  speed = 3,
 ) {
   const point = elementPoint(button.getBoundingClientRect());
-  await request(buildPath(point, animated, quick, "click"), signal);
+  await request(buildPath(point, animated, quick, "click", undefined, speed), signal);
   cursor = point;
 }
 
@@ -224,7 +242,12 @@ function clickTarget(button: HTMLElement): Point | null {
   return null;
 }
 
-export async function clickElement(button: HTMLElement, animated: boolean, signal: AbortSignal) {
+export async function clickElement(
+  button: HTMLElement,
+  animated: boolean,
+  signal: AbortSignal,
+  speed = 3,
+) {
   if (!button.getClientRects().length) {
     button.click();
     return;
@@ -241,7 +264,7 @@ export async function clickElement(button: HTMLElement, animated: boolean, signa
   };
   window.addEventListener("click", onClick, { capture: true });
   try {
-    await request(buildPath(point, animated, false, "click"), signal);
+    await request(buildPath(point, animated, false, "click", undefined, speed), signal);
     cursor = point;
   } catch (error) {
     if (signal.aborted) throw error;

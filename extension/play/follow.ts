@@ -68,7 +68,7 @@ export async function trigger(
   await pause(wait, signal);
   if (follow(p)?.button !== action.button) return false;
   if (action.kind === "round") await writeState(resume, String(Date.now()));
-  await clickElement(action.button, p.humanize, signal);
+  await clickElement(action.button, p.humanize, signal, p.animationSpeed);
   signal.throwIfAborted();
   const after = action.kind === "puzzle" ? wait : Math.max(2500, wait);
   await pause(after, signal);
