@@ -3,6 +3,7 @@ import { nextArena, visible, clearQueue } from "../sites/arena";
 import { clickElement } from "../sites/gesture";
 import { pause } from "../platform/messages";
 import { readState, removeState, writeState } from "../platform/state";
+import { moveSpeed } from "./humanize";
 
 const resume = "round";
 
@@ -68,7 +69,7 @@ export async function trigger(
   await pause(wait, signal);
   if (follow(p)?.button !== action.button) return false;
   if (action.kind === "round") await writeState(resume, String(Date.now()));
-  await clickElement(action.button, p.humanize, signal, p.animationSpeed);
+  await clickElement(action.button, p.humanize, signal, moveSpeed(p.animationSpeed, p.dynamicSpeed));
   signal.throwIfAborted();
   const after = action.kind === "puzzle" ? wait : Math.max(2500, wait);
   await pause(after, signal);

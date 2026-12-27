@@ -18,3 +18,7 @@ export function randomTarget(
   const shaped = Math.pow(random(), 1.35);
   return Math.min(max, Math.floor(floor + (ceiling - floor) * shaped));
 }
+
+export function moveSpeed(speed: number, dynamic: boolean, random: () => number = Math.random) {
+  return dynamic ? Math.min(10, 1 + Math.floor(random() * 10)) : speed;
+}

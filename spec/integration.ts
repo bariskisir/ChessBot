@@ -134,28 +134,42 @@ try {
   await expect.poll(async () => (await panel.boundingBox())!.height).toBeGreaterThan(420);
   const expanded = await panel.boundingBox();
   expect(expanded!.width).toBe(compact!.width);
-  expect(expanded!.height).toBeLessThanOrEqual(436);
+  expect(expanded!.height).toBeLessThanOrEqual(560);
   expect(
     await page.locator("#options").evaluate(
       (node) =>
         node.scrollHeight <= node.clientHeight &&
-        Array.from(node.querySelectorAll(".pair, label")).every((el) => el.scrollWidth <= el.clientWidth),
+        Array.from(node.querySelectorAll(".pair, .trio, label")).every((el) => el.scrollWidth <= el.clientWidth),
     ),
   ).toBe(true);
   const autoPlayBox = await ui(page, "Auto Play").boundingBox();
   const autoNewMatchBox = await ui(page, "Auto New Match").boundingBox();
   const autoRematchBox = await ui(page, "Auto Rematch").boundingBox();
+  const averageMoveBox = await ui(page, "Average Move").boundingBox();
+  const mistakeBox = await ui(page, "Mistake").boundingBox();
+  const humanizeBox = await ui(page, "Humanize").boundingBox();
+  const randomSpeedBox = await ui(page, "Random Speed").boundingBox();
+  const speedBox = await ui(page, "Animation Speed").boundingBox();
   const dynamicDelayBox = await ui(page, "Dynamic Delay").boundingBox();
   const randomDelayBox = await ui(page, "Random Delay").boundingBox();
-  const humanizeBox = await ui(page, "Humanize").boundingBox();
-  const speedBox = await ui(page, "Animation Speed").boundingBox();
-  expect(autoPlayBox!.y).toBeLessThan(autoNewMatchBox!.y);
+  expect(autoPlayBox!.y).toBe(autoNewMatchBox!.y);
   expect(autoNewMatchBox!.y).toBe(autoRematchBox!.y);
+  expect(autoPlayBox!.x).toBeLessThan(autoNewMatchBox!.x);
   expect(autoNewMatchBox!.x).toBeLessThan(autoRematchBox!.x);
-  expect(autoNewMatchBox!.y).toBeLessThan(dynamicDelayBox!.y);
+  expect(autoNewMatchBox!.y).toBeLessThan(averageMoveBox!.y);
+  expect(averageMoveBox!.y).toBeLessThan(mistakeBox!.y);
+  expect(mistakeBox!.y).toBeLessThan(humanizeBox!.y);
+  expect(humanizeBox!.y).toBe(randomSpeedBox!.y);
+  expect(humanizeBox!.x).toBeLessThan(randomSpeedBox!.x);
+  expect(randomSpeedBox!.y).toBeLessThan(speedBox!.y);
+  expect(speedBox!.y).toBeLessThan(dynamicDelayBox!.y);
   expect(dynamicDelayBox!.x).toBeLessThan(randomDelayBox!.x);
-  expect(dynamicDelayBox!.y).toBeLessThan(humanizeBox!.y);
-  expect(humanizeBox!.x).toBeLessThan(speedBox!.x);
+  await expect(ui(page, "Random Speed")).not.toBeChecked();
+  await expect(ui(page, "Animation Speed")).toBeEnabled();
+  await ui(page, "Random Speed").check();
+  await expect(ui(page, "Animation Speed")).toBeDisabled();
+  await ui(page, "Random Speed").uncheck();
+  await expect(ui(page, "Animation Speed")).toBeEnabled();
   await expect(ui(page, "Animation Speed")).toHaveValue("3");
   await ui(page, "Animation Speed").press("End");
   await expect(ui(page, "Animation Speed")).toHaveValue("10");
@@ -211,18 +225,22 @@ try {
   await ui(page, "Engine").selectOption("lozza-2");
   await expect(ui(page, "Auto New Match")).toBeChecked();
   await ui(page, "Humanize").uncheck();
-  await expect(ui(page, "Animation Speed")).toHaveCount(0);
+  await expect(ui(page, "Random Speed")).toBeDisabled();
+  await expect(ui(page, "Animation Speed")).toBeDisabled();
   await ui(page, "Auto Play").uncheck();
   await ui(page, "Average Move").uncheck();
   await page.reload();
   await expect(named(page, "Start")).toBeEnabled();
   await settings(page);
   await expect(ui(page, "Humanize")).not.toBeChecked();
-  await expect(ui(page, "Animation Speed")).toHaveCount(0);
+  await expect(ui(page, "Random Speed")).toBeDisabled();
+  await expect(ui(page, "Animation Speed")).toBeDisabled();
   await expect(ui(page, "Auto Play")).not.toBeChecked();
   for (const name of [
     "Dynamic Delay",
     "Humanize",
+    "Random Speed",
+    "Animation Speed",
     "Random Delay",
     "Auto New Match",
     "Auto Rematch",
@@ -257,9 +275,16 @@ try {
   await expect(ui(page, "Random Delay")).toHaveValue("2");
   await expect(ui(page, "Random Delay").locator("xpath=..").locator("b")).toHaveText("2.5s");
   await ui(page, "Humanize").check();
+  await expect(ui(page, "Random Speed")).toBeEnabled();
+  await expect(ui(page, "Animation Speed")).toBeEnabled();
   await expect(ui(page, "Animation Speed")).toHaveValue("3");
+  await ui(page, "Random Speed").check();
+  await expect(ui(page, "Animation Speed")).toBeDisabled();
+  await ui(page, "Random Speed").uncheck();
+  await expect(ui(page, "Animation Speed")).toBeEnabled();
   await ui(page, "Humanize").uncheck();
-  await expect(ui(page, "Animation Speed")).toHaveCount(0);
+  await expect(ui(page, "Random Speed")).toBeDisabled();
+  await expect(ui(page, "Animation Speed")).toBeDisabled();
   await ui(page, "Dynamic Delay").check();
   await ui(page, "Auto Play").uncheck();
   await page.keyboard.press("Escape");

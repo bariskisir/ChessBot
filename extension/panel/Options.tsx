@@ -14,17 +14,19 @@ export function Options({ value, change, lowTime }: Controls) {
       return lowTime ? "Best Move is active for this match" : "Enable Average Move";
     if (key === "mistakeKeep") return "Set Mistake above 0%";
     if (key === "autoPlayDelay" && value.autoPlay) return "Turn off Dynamic Delay";
-    if (key === "animationSpeed" && value.autoPlay) return "Enable Humanize";
+    if (key === "dynamicSpeed" && value.autoPlay) return "Enable Humanize";
+    if (key === "animationSpeed" && value.autoPlay)
+      return value.humanize ? "Turn off Random Speed" : "Enable Humanize";
     return "Enable Auto Play";
   };
-  const toggle = (key: ToggleKey, label: string) => (
+  const toggle = (key: ToggleKey, label: string, name = label) => (
     <label
       className="switch"
-      title={reason(key) ?? (key === "autoNewMatch" ? "Continue to the next game or tournament" : label)}
+      title={reason(key) ?? (key === "autoNewMatch" ? "Continue to the next game or tournament" : name)}
     >
       <input
         type="checkbox"
-        aria-label={label}
+        aria-label={name}
         disabled={!allowed[key]}
         checked={allowed[key] && value[key]}
         onChange={(event) => change({ [key]: event.currentTarget.checked })}
@@ -32,16 +34,16 @@ export function Options({ value, change, lowTime }: Controls) {
       {label}
     </label>
   );
-  const slider = (key: RangeKey, label: string) => {
+  const slider = (key: RangeKey, label: string, name = label) => {
     const [min, max, step] = limits[key];
     const n = key === "lines" && !allowed.lines ? 1 : value[key];
     const display =
       key === "mistakeProbability" ? n + "%" : key === "mistakeKeep" ? n.toFixed(1) : n;
     return (
-      <label className="slider" title={reason(key) ?? label}>
+      <label className="slider" title={reason(key) ?? name}>
         <span>{label}</span>
         <input
-          aria-label={label}
+          aria-label={name}
           type="range"
           disabled={!allowed[key]}
           min={min}
@@ -57,7 +59,7 @@ export function Options({ value, change, lowTime }: Controls) {
   const delayIndex = Math.max(0, (delayChoices as readonly number[]).indexOf(value.autoPlayDelay));
   const delay = (
     <label className="slider" title={reason("autoPlayDelay") ?? "Random Delay"}>
-      <span>Random Delay</span>
+      <span>Random</span>
       <input
         aria-label="Random Delay"
         type="range"
@@ -90,28 +92,44 @@ export function Options({ value, change, lowTime }: Controls) {
           ))}
         </select>
         {slider("depth", "Depth")}
-        <div className="pair">
-          {toggle("averageMove", "Average Move")}
-          {slider("lines", "Variations")}
+        <div className="group" role="group" aria-label="Auto settings">
+          <span className="group-title">Auto</span>
+          <div className="trio">
+            {toggle("autoPlay", "Play", "Auto Play")}
+            {toggle("autoNewMatch", "New", "Auto New Match")}
+            {toggle("autoRematch", "Rematch", "Auto Rematch")}
+          </div>
         </div>
-        <div className="pair">
-          {slider("mistakeProbability", "Mistake")}
-          {slider("mistakeKeep", "Keep Eval")}
+        <div className="group" role="group" aria-label="Average Move settings">
+          <span className="group-title">Average Move</span>
+          <div className="pair">
+            {toggle("averageMove", "Enabled", "Average Move")}
+            {slider("lines", "Lines", "Variations")}
+          </div>
+        </div>
+        <div className="group" role="group" aria-label="Mistake settings">
+          <span className="group-title">Mistake</span>
+          <div className="pair">
+            {slider("mistakeProbability", "Chance", "Mistake")}
+            {slider("mistakeKeep", "Keep Eval")}
+          </div>
         </div>
       </section>
       <section aria-label="Play settings">
-        {toggle("autoPlay", "Auto Play")}
-        <div className="pair">
-          {toggle("autoNewMatch", "Auto New Match")}
-          {toggle("autoRematch", "Auto Rematch")}
+        <div className="group" role="group" aria-label="Humanize settings">
+          <span className="group-title">Humanize</span>
+          <div className="trio">
+            {toggle("humanize", "Enabled", "Humanize")}
+            {toggle("dynamicSpeed", "Random Speed")}
+          </div>
+          {slider("animationSpeed", "Speed", "Animation Speed")}
         </div>
-        <div className="pair">
-          {toggle("dynamicDelay", "Dynamic Delay")}
-          {delay}
-        </div>
-        <div className="pair">
-          {toggle("humanize", "Humanize")}
-          {allowed.animationSpeed && slider("animationSpeed", "Animation Speed")}
+        <div className="group" role="group" aria-label="Delay settings">
+          <span className="group-title">Delay</span>
+          <div className="pair">
+            {toggle("dynamicDelay", "Dynamic", "Dynamic Delay")}
+            {delay}
+          </div>
         </div>
       </section>
     </>

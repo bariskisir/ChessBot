@@ -5,7 +5,7 @@ import type { Snapshot } from "../sites/reader";
 import { mark } from "../sites/surface";
 import { animationScale, promotion, prepareGesture, choosePiece, type GesturePlan } from "../sites/gesture";
 import { forecast, firstTurn, type Clock } from "./budget";
-import { humanFactor, randomTarget } from "./humanize";
+import { humanFactor, moveSpeed, randomTarget } from "./humanize";
 import { select } from "./selection";
 import type { View } from "./Session";
 
@@ -21,7 +21,7 @@ type Context = {
   since: number;
 };
 
-async function confirm(ctx: Context, move: Move, planned: GesturePlan, quick: boolean) {
+async function confirm(ctx: Context, move: Move, planned: GesturePlan, quick: boolean, speed: number) {
   const { snapshot, signal, current } = ctx;
   const deadline = Date.now() + 4500;
   let cutoff = deadline,
@@ -49,7 +49,7 @@ async function confirm(ctx: Context, move: Move, planned: GesturePlan, quick: bo
           cutoff = deadline;
           if (nextClick <= Date.now()) {
             const currentPrefs = ctx.prefs();
-            await choosePiece(button, scope, currentPrefs.humanize, quick, currentPrefs.animationSpeed);
+            await choosePiece(button, scope, currentPrefs.humanize, quick, speed);
             nextClick = Date.now() + 400;
           }
           await pause(40, signal);
@@ -83,6 +83,7 @@ export async function takeTurn(ctx: Context) {
   const settings = prefs();
   const play = settings.autoPlay && live;
   const paced = settings.humanize ? humanFactor() : 1;
+  const speed = moveSpeed(settings.animationSpeed, settings.dynamicSpeed);
   const plies = (game.moveNumber() - 1) * 2 + (game.turn() === "w" ? 0 : 1);
   const manual = randomTarget(settings.autoPlayDelay, settings.humanize, Math.random, plies / 40);
   const target = (board?: number) => {
@@ -90,7 +91,7 @@ export async function takeTurn(ctx: Context) {
       elapsed = Date.now() - since;
     const preferences = prefs();
     const reserve = preferences.humanize
-      ? Math.round(480 * Math.min(1.5, animationScale(preferences.animationSpeed)))
+      ? Math.round(480 * Math.min(1.5, animationScale(speed)))
       : 40;
     const spent = board ?? reserve;
     if (!info) {
@@ -130,7 +131,7 @@ export async function takeTurn(ctx: Context) {
       move,
       preferences.humanize,
       quick,
-      preferences.animationSpeed,
+      speed,
     );
     if (attempt === 0 && (!firstTurn(fen) || !preferences.dynamicDelay)) {
       let wait = target(planned.duration).delay;
@@ -144,7 +145,7 @@ export async function takeTurn(ctx: Context) {
     render({ notice: "Playing…" });
     ctx.lock(true);
     try {
-      if (await confirm(ctx, move, planned, quick)) {
+      if (await confirm(ctx, move, planned, quick, speed)) {
         render({ notice: "Played" });
         return;
       }

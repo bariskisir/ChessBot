@@ -9,7 +9,7 @@ import { rows, legalHistory, placement, start, advance } from "../extension/site
 import { grid } from "../extension/sites/surface";
 import { longest } from "../extension/sites/arena";
 import { pause } from "../extension/platform/messages";
-import { humanFactor, randomTarget } from "../extension/play/humanize";
+import { humanFactor, moveSpeed, randomTarget } from "../extension/play/humanize";
 import { animationScale, prepareGesture } from "../extension/sites/gesture";
 import type { Surface } from "../extension/sites/surface";
 
@@ -17,8 +17,8 @@ test("A missing preference set enables Humanize and preserves the playing defaul
   const p = normalizeSettings({});
   assert.deepEqual(p, DEFAULT_SETTINGS);
   assert.deepEqual(
-    [p.humanize, p.autoPlay, p.dynamicDelay, p.autoNewMatch, p.averageMove, p.autoRematch],
-    [true, true, true, true, true, false],
+    [p.humanize, p.dynamicSpeed, p.autoPlay, p.dynamicDelay, p.autoNewMatch, p.averageMove, p.autoRematch],
+    [true, false, true, true, true, true, false],
   );
   assert.deepEqual(
     [p.engine, p.depth, p.lines, p.animationSpeed, p.mistakeProbability, p.mistakeKeep, p.autoPlayDelay],
@@ -183,6 +183,12 @@ test("Humanized pacing stays bounded while varying delay and pace", () => {
     assert.ok(early >= 400 && early <= 500);
   }
   assert.ok(randomTarget(120000, true, random, 1) > 1000);
+  assert.equal(moveSpeed(7, false, random), 7);
+  assert.equal(moveSpeed(7, true, () => 0), 1);
+  assert.equal(moveSpeed(7, true, () => 0.9999), 10);
+  const speeds = Array.from({ length: 64 }, () => moveSpeed(3, true, random));
+  assert.ok(speeds.every((value) => Number.isInteger(value) && value >= 1 && value <= 10));
+  assert.ok(new Set(speeds).size > 5);
 });
 test("Prepared moves report their board animation duration and respect animation speed", () => {
   const area = {

@@ -9,6 +9,7 @@ import { entered, join, pendingArena, resultShown, searching, switchArena } from
 import type { Variation } from "../search/protocol";
 import { firstTurn, Watches } from "./budget";
 import { follow, forget, returning, trigger } from "./follow";
+import { moveSpeed } from "./humanize";
 import { remember, type Suggestion } from "./suggestions";
 import { takeTurn } from "./turn";
 import { effective } from "../preferences/availability";
@@ -227,7 +228,7 @@ export class Session {
       this.set({ notice: "Joining…" });
       this.run(async (signal) => {
         try {
-          await join(pending.arena!, signal, p.humanize, p.animationSpeed);
+          await join(pending.arena!, signal, p.humanize, moveSpeed(p.animationSpeed, p.dynamicSpeed));
         } catch (e) {
           if (!signal.aborted) forget();
           throw e;
@@ -301,7 +302,7 @@ export class Session {
             {
               fromFen,
               startAttempt,
-              speed: p.animationSpeed,
+              speed: moveSpeed(p.animationSpeed, p.dynamicSpeed),
               onAttempt: (attempt) => {
                 this.arenaAttempts = attempt;
               },
@@ -335,7 +336,13 @@ export class Session {
       this.run(async (signal) => {
         this.set({ notice: "Promoting…" });
         const current = this.settings();
-        await choosePiece(button, signal, current.humanize, false, current.animationSpeed);
+        await choosePiece(
+          button,
+          signal,
+          current.humanize,
+          false,
+          moveSpeed(current.animationSpeed, current.dynamicSpeed),
+        );
         await pause(300, signal);
       }, true);
       return;

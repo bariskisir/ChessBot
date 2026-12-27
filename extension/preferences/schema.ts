@@ -16,6 +16,7 @@ export interface Settings {
   autoRematch: boolean;
   averageMove: boolean;
   humanize: boolean;
+  dynamicSpeed: boolean;
   animationSpeed: number;
   mistakeProbability: number;
   mistakeKeep: number;
@@ -33,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoRematch: false,
   averageMove: true,
   humanize: true,
+  dynamicSpeed: false,
   animationSpeed: 3,
   mistakeProbability: 25,
   mistakeKeep: 2,
@@ -88,6 +90,7 @@ export function normalizeSettings(raw: unknown): Settings {
     mistakeProbability: range("mistakeProbability"),
     mistakeKeep: range("mistakeKeep"),
     humanize: toggle("humanize"),
+    dynamicSpeed: toggle("dynamicSpeed"),
     animationSpeed: range("animationSpeed"),
     autoPlay: toggle("autoPlay"),
     averageMove: toggle("averageMove"),
