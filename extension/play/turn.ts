@@ -91,7 +91,7 @@ export async function takeTurn(ctx: Context) {
       elapsed = Date.now() - since;
     const preferences = prefs();
     const reserve = preferences.humanize
-      ? Math.round(480 * Math.min(1.5, animationScale(speed)))
+      ? Math.max(40, Math.round(480 * Math.min(1.5, animationScale(speed))))
       : 40;
     const spent = board ?? reserve;
     if (!info) {

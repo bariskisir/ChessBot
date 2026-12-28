@@ -23,7 +23,10 @@ function jitter(amount: number) {
 }
 
 export function animationScale(speed = 3) {
-  return Math.pow(1.35, 3 - clamp(speed, 1, 10));
+  const level = clamp(speed, 1, 10);
+  if (level <= 3) return Math.pow(1.35, 3 - level);
+  const delta = level - 3;
+  return Math.pow(1.35, -delta - 0.18 * delta * delta);
 }
 
 function squarePoint(area: Surface, square: string): Point {
@@ -67,12 +70,13 @@ function hoverPath(to: Point, animated: boolean, quick: boolean, speed = 3) {
   const stepScale = Math.min(1, Math.sqrt(scale));
   const from = cursor ?? { x: to.x + random(-120, 120), y: to.y + random(-120, 120) };
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  const minSteps = scale < 1 ? 2 : 3;
+  const minSteps = scale < 0.04 ? 1 : scale < 1 ? 2 : 3;
   const maxSteps = Math.max(minSteps, Math.round((quick ? 6 : 12) * stepScale));
   const steps = clamp(Math.round((distance / (quick ? 70 : 45)) * stepScale), minSteps, maxSteps);
   const duration = clamp(distance * (quick ? 0.35 : 0.65), quick ? 45 : 90, quick ? 140 : 240) * scale;
   const bend = random(-0.14, 0.14) * distance;
   const base = duration / steps;
+  const minWait = scale < 0.2 ? 0 : 1;
   const points: PointerPoint[] = [];
   for (let i = 1; i <= steps; i++) {
     const point = curvePoint(from, to, i / steps, bend);
@@ -81,8 +85,8 @@ function hoverPath(to: Point, animated: boolean, quick: boolean, speed = 3) {
       x: last ? to.x : point.x + jitter(0.7),
       y: last ? to.y : point.y + jitter(0.7),
       wait: last
-        ? clamp(Math.round(random(quick ? 18 : 35, quick ? 55 : 105) * scale), 1, 500)
-        : clamp(Math.round(base * random(0.75, 1.3)), 1, 500),
+        ? clamp(Math.round(random(quick ? 18 : 35, quick ? 55 : 105) * scale), minWait, 500)
+        : clamp(Math.round(base * random(0.75, 1.3)), minWait, 500),
     });
   }
   return { points, press: points.length - 1 };
@@ -93,7 +97,8 @@ function dragPath(from: Point, to: Point, animated: boolean, quick: boolean, spe
   const scale = quick ? Math.min(1, animationScale(speed)) : animationScale(speed);
   const stepScale = Math.min(1, Math.sqrt(scale));
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
-  const minSteps = quick ? (scale < 1 ? 3 : 5) : scale < 1 ? 4 : 9;
+  const minSteps =
+    scale < 0.04 ? 2 : quick ? (scale < 1 ? 3 : 5) : scale < 0.2 ? 3 : scale < 1 ? 4 : 9;
   const maxSteps = Math.max(minSteps, Math.round((quick ? 12 : 22) * stepScale));
   const steps = clamp(Math.round((distance / (quick ? 30 : 20)) * stepScale), minSteps, maxSteps);
   const duration =
@@ -104,14 +109,15 @@ function dragPath(from: Point, to: Point, animated: boolean, quick: boolean, spe
     ) * scale;
   const bend = random(-1, 1) * distance * random(0.06, 0.18);
   const base = duration / steps;
-  const pauseAt = Math.random() < 0.24 ? Math.floor(random(1, steps)) : -1;
+  const minWait = scale < 0.2 ? 0 : 1;
+  const pauseAt = scale >= 0.2 && Math.random() < 0.24 ? Math.floor(random(1, steps)) : -1;
   const points: PointerPoint[] = [];
   for (let i = 1; i <= steps; i++) {
     const point = curvePoint(from, to, i / steps, bend);
     const last = i === steps;
-    let wait = Math.max(1, Math.round(base * random(0.7, 1.35)));
+    let wait = Math.max(minWait, Math.round(base * random(0.7, 1.35)));
     if (i === pauseAt) wait += Math.round(random(20, 60) * scale);
-    if (last) wait = Math.max(1, Math.round(random(quick ? 8 : 15, quick ? 25 : 45) * scale));
+    if (last) wait = Math.max(minWait, Math.round(random(quick ? 8 : 15, quick ? 25 : 45) * scale));
     points.push({
       x: last ? to.x : point.x + jitter(quick ? 0.4 : 0.8),
       y: last ? to.y : point.y + jitter(quick ? 0.4 : 0.8),
@@ -133,12 +139,15 @@ function buildPath(
   const points = [...hover.points];
   if (kind === "drag" && dragTo) points.push(...dragPath(to, dragTo, animated, quick, speed));
   const scale = quick ? Math.min(1, animationScale(speed)) : animationScale(speed);
+  const minHold = scale < 0.2 ? 0 : 1;
   return {
     target: "pointer",
     token: crypto.randomUUID(),
     kind,
     press: hover.press,
-    hold: animated ? clamp(Math.round(random(quick ? 18 : 40, quick ? 45 : 110) * scale), 1, 500) : 0,
+    hold: animated
+      ? clamp(Math.round(random(quick ? 18 : 40, quick ? 45 : 110) * scale), minHold, 500)
+      : 0,
     points,
   };
 }

@@ -61,6 +61,7 @@ async function play(tabId: number, session: TabSession, drag: Drag, signal: Abor
   await ensureAttached(tabId, session);
   let pressed = false;
   let last = points[0]!;
+  let due = performance.now();
   const dispatch = (type: string, buttons: number, button: string, clickCount: number) =>
     chrome.debugger.sendCommand(target, "Input.dispatchMouseEvent", {
       type,
@@ -70,10 +71,17 @@ async function play(tabId: number, session: TabSession, drag: Drag, signal: Abor
       buttons,
       clickCount,
     });
+  const wait = async (ms: number) => {
+    if (!ms) return;
+    const now = performance.now();
+    due = Math.max(due, now - 40) + ms;
+    const remaining = due - now;
+    if (remaining >= 1) await pause(Math.round(remaining), signal);
+  };
   const move = async (point: PointerPoint, buttons: number, button: string) => {
     last = point;
     await dispatch("mouseMoved", buttons, button, 0);
-    if (point.wait) await pause(point.wait, signal);
+    if (point.wait) await wait(point.wait);
   };
   try {
     signal.throwIfAborted();
@@ -86,7 +94,7 @@ async function play(tabId: number, session: TabSession, drag: Drag, signal: Abor
       last = point;
       await dispatch("mousePressed", 1, "left", 1);
       pressed = true;
-      if (hold) await pause(hold, signal);
+      if (hold) await wait(hold);
       if (kind === "click") {
         await dispatch("mouseReleased", 0, "left", 1);
         pressed = false;

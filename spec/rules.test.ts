@@ -196,23 +196,31 @@ test("Prepared moves report their board animation duration and respect animation
     flipped: false,
   } as unknown as Surface;
   const move = { from: "e2", to: "e4" } as Move;
+  const across = { from: "a1", to: "h8" } as Move;
   const animated = prepareGesture(area, move, true, false);
   const instant = prepareGesture(area, move, false, false);
   assert.ok(Number.isFinite(animated.duration) && animated.duration > 0);
   assert.equal(instant.duration, 0);
+  assert.equal(animationScale(1), Math.pow(1.35, 2));
+  assert.equal(animationScale(2), 1.35);
   assert.equal(animationScale(3), 1);
-  assert.ok(animationScale(1) > animationScale(3));
-  assert.ok(animationScale(3) > animationScale(10));
-  assert.ok(animationScale(10) > 0);
-  const average = (speed: number) =>
-    Array.from({ length: 24 }, () => prepareGesture(area, move, true, false, speed).duration).reduce(
+  for (let speed = 1; speed < 10; speed++) {
+    assert.ok(animationScale(speed) > animationScale(speed + 1));
+  }
+  assert.ok(animationScale(10) > 0 && animationScale(10) < 0.02);
+  const average = (target: Move, speed: number) =>
+    Array.from({ length: 24 }, () => prepareGesture(area, target, true, false, speed).duration).reduce(
       (sum, value) => sum + value,
       0,
     ) / 24;
-  const slow = average(1);
-  const normal = average(3);
-  const fast = average(10);
-  assert.ok(slow > normal && normal > fast && fast > 0);
+  const slow = average(move, 1);
+  const normal = average(move, 3);
+  const quick = average(move, 7);
+  const faster = average(move, 9);
+  const fastest = average(move, 10);
+  const longestFast = average(across, 10);
+  assert.ok(slow > normal && normal > quick && quick > faster && faster > fastest);
+  assert.ok(normal > 350 && fastest > 0 && fastest < 12 && longestFast < 15);
 });
 test("A short turn publishes Stockfish evaluation before Lozza chooses its move", async () => {
   const start = new Chess().fen();
