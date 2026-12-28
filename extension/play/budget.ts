@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import type { Snapshot } from "../sites/reader";
+import { applyEmergencyBudget } from "./emergency";
 
 export interface Clock {
   left: number;
@@ -120,9 +121,6 @@ export function forecast(fen: string, clock: Clock) {
     8 + Math.min(16, Math.ceil((weight * 2) / 3)) + Math.min(8, Math.floor(Number(quiet) / 8)),
   );
   const reserve = Math.max(1000, Math.min(initial * 0.03, 10000));
-  const available = Math.max(0, (left - 600) / 4);
-  const emergency = left <= reserve * 2;
   const share = (left - reserve + (horizon - 1) * bonus) / horizon;
-  const search = Math.floor(Math.min(available, emergency ? 250 : share));
-  return { search, delay: emergency ? 0 : search };
+  return applyEmergencyBudget(clock, share);
 }

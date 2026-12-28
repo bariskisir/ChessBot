@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChessBot",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "minimum_chrome_version": "120",
   "description": "A compact chess analysis panel with local Lozza and Stockfish engines for Chess.com and Lichess.",
   "icons": {

@@ -5,6 +5,7 @@ import { normalizeSettings, DEFAULT_SETTINGS, type Settings } from "../extension
 import { parseInfo, type Variation } from "../extension/search/protocol";
 import { rank, mate, power, select } from "../extension/play/selection";
 import { firstTurn, milliseconds, control, forecast } from "../extension/play/budget";
+import { applyEmergencyDelay, applyEmergencyGesture, isEmergency, safeRemaining } from "../extension/play/emergency";
 import { rows, legalHistory, placement, start, advance } from "../extension/sites/notation";
 import { grid } from "../extension/sites/surface";
 import { longest } from "../extension/sites/arena";
@@ -97,8 +98,22 @@ test("Increment and emergency clock change the turn budget", () => {
   assert.ok(forecast(start, { ...clock, bonus: 1000 }).search > base.search);
   const low = forecast(start, { ...clock, left: 750 });
   assert.equal(low.delay, 0);
+  assert.equal(low.emergency, true);
   assert.ok(low.search <= 150);
   assert.equal(forecast(start, { ...clock, left: 150 }).search, 0);
+  assert.equal(isEmergency(clock), false);
+  assert.equal(isEmergency({ left: 5000 }), true);
+  assert.equal(isEmergency({ left: 5001 }), false);
+  assert.equal(forecast(start, { initial: 600000, left: 5000, bonus: 0, running: true }).emergency, true);
+  assert.equal(forecast(start, { initial: 600000, left: 5001, bonus: 0, running: true }).emergency, false);
+  assert.equal(applyEmergencyDelay({ left: 5000 }, 2500), 0);
+  assert.equal(applyEmergencyDelay({ left: 5001 }, 2500), 2500);
+  assert.equal(safeRemaining(1000, 100), 300);
+  assert.equal(safeRemaining(500, 0), 0);
+  assert.deepEqual(applyEmergencyGesture({ humanize: true }, { left: 5000 }, 3), { quick: true, speed: 10 });
+  assert.deepEqual(applyEmergencyGesture({ humanize: true }, { left: 5001 }, 3), { quick: false, speed: 3 });
+  assert.deepEqual(applyEmergencyGesture({ humanize: false }, { left: 1000 }, 3), { quick: false, speed: 3 });
+  assert.deepEqual(applyEmergencyGesture({ humanize: true }, null, 3), { quick: false, speed: 3 });
 });
 test("Opening delay is skipped once for each side", () => {
   const chess = new Chess();

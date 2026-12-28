@@ -12,7 +12,8 @@ export function Options({ value, change, lowTime }: Controls) {
     if (allowed[key]) return;
     if (key === "lines" || key === "averageMove")
       return lowTime ? "Best Move is active for this match" : "Enable Average Move";
-    if (key === "mistakeKeep") return "Set Mistake above 0%";
+    if (key === "mistakeProbability" || key === "mistakeKeep")
+      return lowTime ? "Best Move is active for this match" : "Set Mistake above 0%";
     if (key === "autoPlayDelay" && value.autoPlay) return "Turn off Dynamic Delay";
     if (key === "dynamicSpeed" && value.autoPlay) return "Enable Humanize";
     if (key === "animationSpeed" && value.autoPlay)
@@ -36,7 +37,12 @@ export function Options({ value, change, lowTime }: Controls) {
   );
   const slider = (key: RangeKey, label: string, name = label) => {
     const [min, max, step] = limits[key];
-    const n = key === "lines" && !allowed.lines ? 1 : value[key];
+    const n =
+      key === "lines" && !allowed.lines
+        ? 1
+        : key === "mistakeProbability" && !allowed.mistakeProbability
+          ? 0
+          : value[key];
     const display =
       key === "mistakeProbability" ? n + "%" : key === "mistakeKeep" ? n.toFixed(1) : n;
     return (

@@ -8,6 +8,7 @@ import { promotion, choosePiece } from "../sites/gesture";
 import { entered, join, pendingArena, resultShown, searching, switchArena } from "../sites/arena";
 import type { Variation } from "../search/protocol";
 import { firstTurn, Watches } from "./budget";
+import { applyEmergencyGesture, isEmergency } from "./emergency";
 import { follow, forget, returning, trigger } from "./follow";
 import { moveSpeed } from "./humanize";
 import { remember, type Suggestion } from "./suggestions";
@@ -196,7 +197,7 @@ export class Session {
       this.best = false;
       this.set({ score: null, recent: [] });
     }
-    if (clock && clock.left < 5000) this.best = true;
+    if (isEmergency(clock)) this.best = true;
     this.match = match;
     this.previous = s.fen;
     if (before !== this.best) {
@@ -336,13 +337,13 @@ export class Session {
       this.run(async (signal) => {
         this.set({ notice: "Promoting…" });
         const current = this.settings();
-        await choosePiece(
-          button,
-          signal,
-          current.humanize,
-          false,
+        const info = snap ? this.clocks.sampleClock(snap) : null;
+        const { quick, speed } = applyEmergencyGesture(
+          current,
+          info,
           moveSpeed(current.animationSpeed, current.dynamicSpeed),
         );
+        await choosePiece(button, signal, current.humanize, quick, speed);
         await pause(300, signal);
       }, true);
       return;

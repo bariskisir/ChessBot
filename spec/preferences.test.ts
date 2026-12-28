@@ -46,6 +46,9 @@ test("Mean, verification and clock controls retain inactive choices", () => {
   const saved = { ...DEFAULT_SETTINGS, lines: 6, mistakeProbability: 0 };
   assert.equal(availability(saved).mistakeKeep, false);
   assert.equal(availability(saved, true).averageMove, false);
+  assert.equal(availability({ ...saved, mistakeProbability: 25 }, true).mistakeProbability, false);
+  assert.equal(availability({ ...saved, mistakeProbability: 25 }, true).mistakeKeep, false);
+  assert.equal(effective({ ...saved, mistakeProbability: 25 }, true).mistakeProbability, 0);
   assert.equal(effective(saved, true).lines, 1);
   assert.equal(availability({ ...saved, averageMove: false }).lines, false);
   assert.equal(effective(saved).lines, 6);

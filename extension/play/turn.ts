@@ -5,6 +5,7 @@ import type { Snapshot } from "../sites/reader";
 import { mark } from "../sites/surface";
 import { animationScale, promotion, prepareGesture, choosePiece, type GesturePlan } from "../sites/gesture";
 import { forecast, firstTurn, type Clock } from "./budget";
+import { applyEmergencyDelay, applyEmergencyGesture, safeRemaining } from "./emergency";
 import { humanFactor, moveSpeed, randomTarget } from "./humanize";
 import { select } from "./selection";
 import type { View } from "./Session";
@@ -83,13 +84,14 @@ export async function takeTurn(ctx: Context) {
   const settings = prefs();
   const play = settings.autoPlay && live;
   const paced = settings.humanize ? humanFactor() : 1;
-  const speed = moveSpeed(settings.animationSpeed, settings.dynamicSpeed);
+  const baseSpeed = moveSpeed(settings.animationSpeed, settings.dynamicSpeed);
   const plies = (game.moveNumber() - 1) * 2 + (game.turn() === "w" ? 0 : 1);
   const manual = randomTarget(settings.autoPlayDelay, settings.humanize, Math.random, plies / 40);
   const target = (board?: number) => {
     const info = clock(),
       elapsed = Date.now() - since;
     const preferences = prefs();
+    const { speed } = applyEmergencyGesture(preferences, info, baseSpeed);
     const reserve = preferences.humanize
       ? Math.max(40, Math.round(480 * Math.min(1.5, animationScale(speed))))
       : 40;
@@ -99,14 +101,16 @@ export async function takeTurn(ctx: Context) {
       return { limit: undefined, delay: Math.max(0, manual - elapsed - spent) };
     }
     const plan = forecast(fen, { ...info, left: info.left + (info.running ? elapsed : 0) });
-    const safe = Date.now() + Math.max(0, info.left - 600 - spent);
+    const safe = Date.now() + safeRemaining(info.left, spent);
     const limit = preferences.dynamicDelay
       ? Math.min(safe, since + plan.search)
       : info.running
         ? safe
         : undefined;
-    const delay = preferences.dynamicDelay ? plan.delay * paced : info.left < 2000 ? 0 : manual;
-    return { limit, delay: Math.min(delay - elapsed - spent, info.left - 600 - spent) };
+    const delay = preferences.dynamicDelay
+      ? plan.delay * paced
+      : applyEmergencyDelay(info, manual);
+    return { limit, delay: Math.min(delay - elapsed - spent, safeRemaining(info.left, spent)) };
   };
   const limit = play ? () => target().limit : undefined;
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -125,7 +129,7 @@ export async function takeTurn(ctx: Context) {
       return;
     }
     const preferences = prefs();
-    const quick = preferences.humanize && (clock()?.left ?? 10000) < 3000;
+    const { quick, speed } = applyEmergencyGesture(preferences, clock(), baseSpeed);
     const planned = prepareGesture(
       snapshot,
       move,

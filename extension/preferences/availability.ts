@@ -14,8 +14,8 @@ export function availability(settings: Settings, lowTime = false) {
     autoRematch: playing,
     averageMove: !lowTime,
     lines: !lowTime && settings.averageMove,
-    mistakeProbability: true,
-    mistakeKeep: settings.mistakeProbability > 0,
+    mistakeProbability: !lowTime,
+    mistakeKeep: !lowTime && settings.mistakeProbability > 0,
   };
 }
 
@@ -25,6 +25,7 @@ export function effective(settings: Settings, lowTime = false): Settings {
     ...settings,
     averageMove: allowed.averageMove && settings.averageMove,
     lines: allowed.lines ? settings.lines : 1,
+    mistakeProbability: allowed.mistakeProbability ? settings.mistakeProbability : 0,
     autoPlayDelay: allowed.autoPlayDelay ? settings.autoPlayDelay : 0,
     dynamicDelay: allowed.dynamicDelay && settings.dynamicDelay,
     humanize: allowed.humanize && settings.humanize,

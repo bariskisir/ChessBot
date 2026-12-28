@@ -3,6 +3,7 @@ import { query } from "../platform/messages";
 import { evaluator } from "../search/catalog";
 import type { Settings } from "../preferences/schema";
 import type { Variation } from "../search/protocol";
+import { EMERGENCY } from "./emergency";
 
 export type Choice = { move: Move; risk: boolean };
 export function rank(lines: Variation[], sign: number) {
@@ -66,7 +67,9 @@ export async function select(
   let until = deadline?.();
   const searchEnd = () => {
     until = deadline?.() ?? until;
-    return until === undefined ? undefined : Math.max(Date.now() + 1, until - 100);
+    return until === undefined
+      ? undefined
+      : Math.max(Date.now() + 1, until - EMERGENCY.searchCutoffMs);
   };
   const verify = { ...p, depth: Math.max(15, p.depth), lines: 1, engine: evaluator };
   const inspect = async (position: string, end = searchEnd(), depth = verify.depth) =>
@@ -98,7 +101,7 @@ export async function select(
     if (maxScore < floor) return null;
     const endAll = searchEnd();
     const now = Date.now();
-    if (endAll !== undefined && endAll - now < 300) return null;
+    if (endAll !== undefined && endAll - now < EMERGENCY.mistakeMinMs) return null;
     const screenEnd =
       endAll === undefined ? undefined : now + Math.min(450, Math.floor((endAll - now) * 0.35));
     const bestEvalMove = baselineScore.moves[0];
@@ -136,7 +139,7 @@ export async function select(
       let moveEnd = budgetEnd;
       if (budgetEnd !== undefined) {
         const left = budgetEnd - Date.now();
-        if (left < 150) break;
+        if (left < EMERGENCY.mistakeVerifyMinMs) break;
         const slots = Math.min(4 - verified, 3);
         moveEnd = Math.min(budgetEnd, Date.now() + Math.max(350, Math.floor(left / slots)));
       }
@@ -159,7 +162,7 @@ export async function select(
       const end =
         limit === undefined
           ? undefined
-          : now + Math.min(1000, Math.max(1, Math.floor((limit - now) / 4)));
+          : now + Math.min(EMERGENCY.evalMaxMs, Math.max(1, Math.floor((limit - now) / 4)));
       score = await inspect(fen, end);
       signal.throwIfAborted();
       if (score) publish(score);
